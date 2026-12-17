@@ -129,6 +129,8 @@ export const EmployeeProfileScreen: React.FC<EmployeeProfileScreenProps> = ({
                   <span aria-hidden="true">·</span>
                   <span>{lang === 'lo' ? employee.positionLo : employee.positionEn}</span>
                   <span aria-hidden="true">·</span>
+                  <span>{lang === 'lo' ? employee.branchLo : employee.branchEn}</span>
+                  <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
                     {t(lang, 'hireDateLabel')}: {formatDateDDMMYYYY(employee.hireDate, useBE)}
                   </span>
@@ -204,7 +206,7 @@ export const EmployeeProfileScreen: React.FC<EmployeeProfileScreenProps> = ({
 
           {activeTab === 'organization' && (
             <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4 text-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <p className="text-xs text-slate-500">{t(lang, 'colDepartment')}</p>
                   <p className="font-semibold text-[#0B2A4A]">
@@ -214,6 +216,12 @@ export const EmployeeProfileScreen: React.FC<EmployeeProfileScreenProps> = ({
                 <div>
                   <p className="text-xs text-slate-500">{t(lang, 'colPosition')}</p>
                   <p className="font-medium">{lang === 'lo' ? employee.positionLo : employee.positionEn}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">{t(lang, 'orgBranchLabel')}</p>
+                  <p className="font-medium text-slate-800 lao-prose">
+                    {lang === 'lo' ? employee.branchLo : employee.branchEn}
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-500">{t(lang, 'orgReportsToLabel')}</p>

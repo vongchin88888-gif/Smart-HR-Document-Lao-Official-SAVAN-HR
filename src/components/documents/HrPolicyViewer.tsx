@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   BookOpenCheck,
   CalendarClock,
   CheckCircle2,
@@ -20,6 +21,7 @@ import { formatDateDDMMYYYY } from '../../utils/format';
 import { DocumentStatusBadge } from '../common/StatusBadges';
 import { EmptyState, LoadingState } from '../common/StateViews';
 import { A4Preview } from './A4Preview';
+import { LeavePolicyQuiz } from './LeavePolicyQuiz';
 
 interface HrPolicyReaderCardProps {
   doc: OfficialDocument;
@@ -259,7 +261,7 @@ export const HrPoliciesScreen: React.FC<HrPoliciesScreenProps> = ({
   const [signers, setSigners] = useState<Signer[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [readerTab, setReaderTab] = useState<'structured' | 'a4'>('structured');
+  const [readerTab, setReaderTab] = useState<'structured' | 'a4' | 'quiz'>('structured');
   const [loading, setLoading] = useState(true);
   const [wordError, setWordError] = useState<string | null>(null);
 
@@ -371,11 +373,11 @@ export const HrPoliciesScreen: React.FC<HrPoliciesScreenProps> = ({
           {selectedPolicy && (
             <div className="lg:col-span-8 space-y-3">
               <div className="no-print bg-white border border-slate-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
+                <div className="inline-flex flex-wrap rounded-md border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
                   <button
                     type="button"
                     onClick={() => setReaderTab('structured')}
-                    className={`px-3 py-1.5 rounded transition-colors ${
+                    className={`px-3 py-1.5 rounded transition-colors whitespace-nowrap shrink-0 ${
                       readerTab === 'structured'
                         ? 'bg-white text-[#0B2A4A] shadow-xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
@@ -386,13 +388,25 @@ export const HrPoliciesScreen: React.FC<HrPoliciesScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => setReaderTab('a4')}
-                    className={`px-3 py-1.5 rounded transition-colors ${
+                    className={`px-3 py-1.5 rounded transition-colors whitespace-nowrap shrink-0 ${
                       readerTab === 'a4'
                         ? 'bg-white text-[#0B2A4A] shadow-xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     {t(lang, 'viewerTabA4')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReaderTab('quiz')}
+                    className={`px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                      readerTab === 'quiz'
+                        ? 'bg-[#0F7C80] text-white shadow-xs font-semibold'
+                        : 'text-slate-700 hover:text-slate-900'
+                    }`}
+                  >
+                    <Award className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t(lang, 'viewerTabPolicyQuiz')}</span>
                   </button>
                 </div>
 
@@ -440,13 +454,38 @@ export const HrPoliciesScreen: React.FC<HrPoliciesScreenProps> = ({
               </div>
 
               {readerTab === 'structured' ? (
-                <HrPolicyReaderCard
-                  doc={selectedPolicy}
-                  signers={signers}
-                  lang={lang}
-                  useBE={useBE}
-                  searchQuery={search}
-                />
+                <div className="space-y-4">
+                  <HrPolicyReaderCard
+                    doc={selectedPolicy}
+                    signers={signers}
+                    lang={lang}
+                    useBE={useBE}
+                    searchQuery={search}
+                  />
+
+                  {/* Interactive Knowledge Quiz Callout */}
+                  <div className="no-print bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <h3 className="text-sm sm:text-base font-bold text-[#0B2A4A] lao-prose flex items-center gap-2">
+                        <Award className="w-4 h-4 text-[#0F7C80] shrink-0" />
+                        <span>{t(lang, 'quizStartFromPolicyTitle')}</span>
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-600 lao-prose">
+                        {t(lang, 'quizStartFromPolicyDesc')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReaderTab('quiz')}
+                      className="min-h-[42px] px-4 py-2 text-xs font-semibold rounded-md bg-[#0F7C80] text-white hover:bg-[#0c6569] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <Award className="w-4 h-4" />
+                      <span>{t(lang, 'quizStartBtn')}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : readerTab === 'quiz' ? (
+                <LeavePolicyQuiz lang={lang} onBackToPolicy={() => setReaderTab('structured')} />
               ) : (
                 <A4Preview doc={selectedPolicy} signers={signers} lang={lang} useBE={useBE} />
               )}

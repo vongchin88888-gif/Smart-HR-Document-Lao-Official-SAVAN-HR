@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Network, Search } from 'lucide-react';
 import { t } from '../../i18n/dictionary';
-import { listEmployees } from '../../services/hr';
+import {
+  listEmployees,
+  OFFICE_BRANCHES,
+  ORGANIZATION_DEPARTMENTS,
+} from '../../services/hr';
 import { Employee, EmployeeStatus, Language, UserRole } from '../../types';
 import { downloadCsv, getInitials, maskNationalId } from '../../utils/format';
 import {
@@ -61,6 +65,7 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<EmployeeStatus | 'ALL'>('ALL');
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
+  const [branchFilter, setBranchFilter] = useState<string>('ALL');
   const [visibleCount, setVisibleCount] = useState(6);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<ViewStateMode>('normal');
@@ -82,11 +87,25 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
     return <NoPermissionState lang={lang} />;
   }
 
-  const departments = Array.from(new Set(employees.map((e) => e.departmentCode)));
+  const departmentOrder = new Map(ORGANIZATION_DEPARTMENTS.map((d, i) => [d.code, i]));
+  const departmentMap = new Map<string, { code: string; nameLo: string; nameEn: string }>();
+  employees.forEach((e) => {
+    if (!departmentMap.has(e.departmentCode)) {
+      departmentMap.set(e.departmentCode, {
+        code: e.departmentCode,
+        nameLo: e.departmentLo,
+        nameEn: e.departmentEn,
+      });
+    }
+  });
+  const departments = Array.from(departmentMap.values()).sort(
+    (a, b) => (departmentOrder.get(a.code) ?? 99) - (departmentOrder.get(b.code) ?? 99)
+  );
 
   const filtered = employees.filter((e) => {
     if (statusFilter !== 'ALL' && e.status !== statusFilter) return false;
     if (deptFilter !== 'ALL' && e.departmentCode !== deptFilter) return false;
+    if (branchFilter !== 'ALL' && e.branchCode !== branchFilter) return false;
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       return (
@@ -94,7 +113,11 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
         e.nameEn.toLowerCase().includes(q) ||
         e.staffId.toLowerCase().includes(q) ||
         e.departmentLo.toLowerCase().includes(q) ||
-        e.positionLo.toLowerCase().includes(q)
+        e.departmentEn.toLowerCase().includes(q) ||
+        e.positionLo.toLowerCase().includes(q) ||
+        (e.positionEn ?? '').toLowerCase().includes(q) ||
+        (e.branchLo ?? '').toLowerCase().includes(q) ||
+        (e.branchEn ?? '').toLowerCase().includes(q)
       );
     }
     return true;
@@ -121,6 +144,7 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
       t(lang, 'colName'),
       t(lang, 'colDepartment'),
       t(lang, 'colPosition'),
+      t(lang, 'orgBranchLabel'),
       t(lang, 'colStatus'),
       t(lang, 'colNationalId'),
     ];
@@ -129,6 +153,7 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
       lang === 'lo' ? e.nameLo : e.nameEn,
       lang === 'lo' ? e.departmentLo : e.departmentEn,
       lang === 'lo' ? e.positionLo : e.positionEn,
+      lang === 'lo' ? (e.branchLo ?? '') : (e.branchEn ?? ''),
       e.status,
       maskNationalId(e.nationalId),
     ]);
@@ -181,7 +206,7 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="bg-white border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
@@ -211,9 +236,22 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
           className="border border-slate-300 rounded-md px-3 py-1.5 text-sm bg-white"
         >
           <option value="ALL">{t(lang, 'filterDepartment')}: {t(lang, 'allOption')}</option>
-          {departments.map((code) => (
-            <option key={code} value={code}>
-              {code}
+          {departments.map((d) => (
+            <option key={d.code} value={d.code}>
+              {d.code} · {lang === 'lo' ? d.nameLo : d.nameEn}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={t(lang, 'orgFilterBranch')}
+          value={branchFilter}
+          onChange={(e) => setBranchFilter(e.target.value)}
+          className="border border-slate-300 rounded-md px-3 py-1.5 text-sm bg-white"
+        >
+          <option value="ALL">{t(lang, 'orgFilterBranch')}: {t(lang, 'allOption')}</option>
+          {OFFICE_BRANCHES.map((b) => (
+            <option key={b.code} value={b.code}>
+              {lang === 'lo' ? b.nameLo : b.nameEn}
             </option>
           ))}
         </select>
@@ -245,6 +283,7 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
             setSearch('');
             setStatusFilter('ALL');
             setDeptFilter('ALL');
+            setBranchFilter('ALL');
           }}
         />
       )}
@@ -267,6 +306,7 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
                   <th className="px-4 py-2.5 font-semibold whitespace-nowrap">{t(lang, 'colStaffId')}</th>
                   <th className="px-4 py-2.5 font-semibold">{t(lang, 'colDepartment')}</th>
                   <th className="px-4 py-2.5 font-semibold">{t(lang, 'colPosition')}</th>
+                  <th className="px-4 py-2.5 font-semibold">{t(lang, 'orgBranchLabel')}</th>
                   <th className="px-4 py-2.5 font-semibold whitespace-nowrap">{t(lang, 'colStatus')}</th>
                   <th className="px-4 py-2.5 font-semibold whitespace-nowrap">{t(lang, 'colNationalId')}</th>
                 </tr>
@@ -308,6 +348,9 @@ export const EmployeesScreen: React.FC<EmployeesScreenProps> = ({
                     </td>
                     <td className="px-4 py-3 text-slate-700 lao-prose">
                       {lang === 'lo' ? emp.positionLo : emp.positionEn}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600 lao-prose">
+                      {lang === 'lo' ? emp.branchLo : emp.branchEn}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       {renderEmployeeStatus(emp.status, lang)}

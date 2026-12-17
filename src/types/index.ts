@@ -8,7 +8,9 @@ export type HrScreen =
   | 'dashboard'
   | 'home'
   | 'employees'
+  | 'team_calendar'
   | 'org_chart'
+  | 'office_map'
   | 'profile'
   | 'attendance'
   | 'leave'
@@ -200,6 +202,9 @@ export interface Employee {
   contractEndDate: string;
   probationEndDate?: string;
   managerId?: string;
+  branchCode?: string;
+  branchLo?: string;
+  branchEn?: string;
   email: string;
   phone: string;
   bankAccount: string;
@@ -236,13 +241,40 @@ export interface ApprovalTimelineStep {
   note?: string;
 }
 
-export type LeaveCategory = 'ANNUAL' | 'SICK' | 'PERSONAL';
+export type LeaveCategory = string;
+
+export type LeaveIconKey =
+  | 'PALMTREE'
+  | 'HEART_PULSE'
+  | 'BRIEFCASE'
+  | 'BABY'
+  | 'HEART'
+  | 'SPARKLES'
+  | 'CALENDAR_OFF'
+  | 'CALENDAR';
+
+export interface LeaveTypeDefinition {
+  code: string;
+  nameLo: string;
+  nameEn: string;
+  defaultQuotaDays: number;
+  paid: boolean;
+  iconKey: LeaveIconKey;
+  legalRefLo?: string;
+  legalRefEn?: string;
+  legalNoteLo?: string;
+  legalNoteEn?: string;
+  isStatutory?: boolean;
+  isSystem?: boolean;
+}
 
 export interface ApprovalRequest {
   id: string;
   type: RequestType;
   leaveCategory?: LeaveCategory;
   leaveDays?: number;
+  startDate?: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD
   requesterId: string;
   requesterNameLo: string;
   requesterNameEn: string;
@@ -393,6 +425,17 @@ export interface AttendanceLogEntry {
 
 export type OrgNodeRoleLevel = 'EXECUTIVE' | 'MANAGER' | 'SUPERVISOR' | 'STAFF';
 
+export interface BranchOffice {
+  code: 'VTE_HQ' | 'HONGSA_FAB';
+  nameLo: string;
+  nameEn: string;
+  provinceLo: string;
+  provinceEn: string;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+}
+
 export interface OrgChartNode {
   id: string;
   employeeId: string | null;
@@ -404,6 +447,9 @@ export interface OrgChartNode {
   departmentEn: string;
   positionLo: string;
   positionEn: string;
+  branchCode?: string;
+  branchLo?: string;
+  branchEn?: string;
   status: EmployeeStatus;
   hireDate?: string;
   email?: string;
@@ -417,6 +463,15 @@ export interface OrgChartNode {
 
 export interface LeaveBalanceItem {
   type: LeaveCategory;
+  nameLo?: string;
+  nameEn?: string;
+  iconKey?: LeaveIconKey;
+  paid?: boolean;
+  legalRefLo?: string;
+  legalRefEn?: string;
+  legalNoteLo?: string;
+  legalNoteEn?: string;
+  isStatutory?: boolean;
   remainingDays: number;
   entitledDays: number;
   usedDays: number;
@@ -429,6 +484,90 @@ export interface EmployeeLeaveBalanceSummary {
   totalRemainingDays: number;
   items: LeaveBalanceItem[];
 }
+
+export interface DepartmentLeaveUtilization {
+  departmentCode: string;
+  departmentLo: string;
+  departmentEn: string;
+  headcount: number;
+  annualDays: number;
+  sickDays: number;
+  personalDays: number;
+  pendingDays: number;
+  totalUsedDays: number;
+  entitledDays: number;
+  utilizationPct: number;
+}
+
+export interface MonthlyAbsencePeriod {
+  monthKey: string; // YYYY-MM
+  annualDays: number;
+  sickDays: number;
+  personalDays: number;
+  totalDays: number;
+  absenceRatePct: number;
+  isPeak: boolean;
+  peakReasonLo?: string;
+  peakReasonEn?: string;
+}
+
+export interface LeaveUtilizationAnalytics {
+  year: number;
+  byDepartment: DepartmentLeaveUtilization[];
+  monthlyAbsences: MonthlyAbsencePeriod[];
+  summary: {
+    totalLeaveDays: number;
+    avgUtilizationPct: number;
+    topDepartmentCode: string;
+    topDepartmentLo: string;
+    topDepartmentEn: string;
+    topDepartmentPct: number;
+    peakMonthKey: string;
+    peakAbsenceRatePct: number;
+    peakMonthDays: number;
+  };
+}
+
+export interface TeamLeaveCalendarEntry {
+  requestId: string;
+  employeeId: string;
+  staffId: string;
+  employeeNameLo: string;
+  employeeNameEn: string;
+  departmentCode: string;
+  departmentLo: string;
+  departmentEn: string;
+  branchCode: string;
+  branchLo: string;
+  branchEn: string;
+  leaveCategory: LeaveCategory;
+  leaveNameLo: string;
+  leaveNameEn: string;
+  iconKey: LeaveIconKey;
+  paid: boolean;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  leaveDays: number;
+  status: ApprovalStatus;
+  detailsLo: string;
+  detailsEn: string;
+}
+
+export interface LeaveOverlapWarning {
+  id: string;
+  severity: 'HIGH' | 'MEDIUM';
+  kind: 'DEPARTMENT_OVERLAP' | 'TEAM_PEAK';
+  date: string; // YYYY-MM-DD
+  departmentCode?: string;
+  departmentLo?: string;
+  departmentEn?: string;
+  departmentHeadcount?: number;
+  absentCount: number;
+  hasPending: boolean;
+  entries: TeamLeaveCalendarEntry[];
+}
+
+
 
 
 

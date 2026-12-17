@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Check, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
+import { Calendar, Check, Palmtree, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import { t } from '../../i18n/dictionary';
 import {
   getAdminAuditLog,
   getHrSettings,
+  removeLeaveType,
   ROLE_USER_PROFILE,
   saveCustomHolidays,
 } from '../../services/hr';
 import { HrSettingsModal, HrSettingsModalTab } from './HrSettingsModal';
+import { LeaveTypeBadgeIcon } from './LeaveTypeDropdown';
 import {
   AdminAuditEntry,
   Language,
   LeaveCarryOverRules,
+  LeaveTypeDefinition,
   LunarHoliday,
   UserRole,
 } from '../../types';
@@ -54,9 +57,13 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   });
   const [carryOverSaved, setCarryOverSaved] = useState(false);
 
+  const [leaveTypes, setLeaveTypes] = useState<LeaveTypeDefinition[]>([]);
+  const [leaveTypeSaved, setLeaveTypeSaved] = useState(false);
+
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [settingsModalTab, setSettingsModalTab] = useState<HrSettingsModalTab>('HOLIDAY');
   const [editingHoliday, setEditingHoliday] = useState<LunarHoliday | null>(null);
+  const [editingLeaveType, setEditingLeaveType] = useState<LeaveTypeDefinition | null>(null);
 
   const [auditLogs, setAuditLogs] = useState<AdminAuditEntry[]>([]);
   const [viewMode, setViewMode] = useState<ViewStateMode>('normal');
@@ -67,6 +74,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     const [settings, logs] = await Promise.all([getHrSettings(), getAdminAuditLog()]);
     setCustomHolidays(settings.customHolidays);
     setCarryOver(settings.leaveCarryOver);
+    setLeaveTypes(settings.leaveTypes);
     setAuditLogs(logs);
     setLoading(false);
   };
@@ -81,19 +89,36 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
   const openHolidayAddModal = () => {
     setEditingHoliday(null);
+    setEditingLeaveType(null);
     setSettingsModalTab('HOLIDAY');
     setSettingsModalOpen(true);
   };
 
   const openHolidayEditModal = (holiday: LunarHoliday) => {
     setEditingHoliday(holiday);
+    setEditingLeaveType(null);
     setSettingsModalTab('HOLIDAY');
     setSettingsModalOpen(true);
   };
 
   const openCarryOverModal = () => {
     setEditingHoliday(null);
+    setEditingLeaveType(null);
     setSettingsModalTab('CARRY_OVER');
+    setSettingsModalOpen(true);
+  };
+
+  const openLeaveTypeAddModal = () => {
+    setEditingHoliday(null);
+    setEditingLeaveType(null);
+    setSettingsModalTab('LEAVE_TYPES');
+    setSettingsModalOpen(true);
+  };
+
+  const openLeaveTypeEditModal = (lt: LeaveTypeDefinition) => {
+    setEditingHoliday(null);
+    setEditingLeaveType(lt);
+    setSettingsModalTab('LEAVE_TYPES');
     setSettingsModalOpen(true);
   };
 
@@ -118,6 +143,21 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     setAuditLogs(await getAdminAuditLog());
     setCarryOverSaved(true);
     setTimeout(() => setCarryOverSaved(false), 2200);
+  };
+
+  const handleLeaveTypesSaved = async (updated: LeaveTypeDefinition[]) => {
+    setLeaveTypes(updated);
+    setAuditLogs(await getAdminAuditLog());
+    setLeaveTypeSaved(true);
+    setTimeout(() => setLeaveTypeSaved(false), 2200);
+  };
+
+  const handleRemoveLeaveType = async (code: string) => {
+    const updated = await removeLeaveType(code, role);
+    setLeaveTypes(updated);
+    setAuditLogs(await getAdminAuditLog());
+    setLeaveTypeSaved(true);
+    setTimeout(() => setLeaveTypeSaved(false), 2200);
   };
 
   const effectiveMode: ViewStateMode = loading ? 'loading' : viewMode;
@@ -393,7 +433,118 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             </div>
           </section>
 
-          {/* 3. Offline Debug Setting */}
+          {/* 3. Leave Types & Annual Quotas (Extensible) */}
+          <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-[#0B2A4A] flex items-center gap-2 lao-prose">
+                  <Palmtree className="w-4 h-4 text-[#0F7C80]" />
+                  {t(lang, 'leaveTypesSettingsTitle')}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5 lao-prose">
+                  {t(lang, 'leaveTypesSettingsDesc')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {leaveTypeSaved && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#2E9E5B]">
+                    <Check className="w-3.5 h-3.5" />
+                    {t(lang, 'savedIndicator')}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={openLeaveTypeAddModal}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-md bg-[#0F7C80] text-white hover:bg-[#0c6569] inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'addLeaveTypeBtn')}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-md">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-50 text-xs text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="px-3 py-2">{t(lang, 'leaveTypeLabel')}</th>
+                    <th className="px-3 py-2">{t(lang, 'legalReferenceCol')}</th>
+                    <th className="px-3 py-2">{t(lang, 'leaveTypePaidLabel')}</th>
+                    <th className="px-3 py-2 text-right">{t(lang, 'leaveTypeQuotaLabel')}</th>
+                    <th className="px-3 py-2 text-right">{t(lang, 'actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {leaveTypes.map((lt) => (
+                    <tr key={lt.code}>
+                      <td className="px-3 py-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <LeaveTypeBadgeIcon iconKey={lt.iconKey} size="sm" />
+                          <div>
+                            <p className="text-sm font-medium text-[#0B2A4A] lao-prose">
+                              {lang === 'lo' ? lt.nameLo : lt.nameEn}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              <span className="font-mono-num">{lt.code}</span> ·{' '}
+                              {lang === 'lo' ? lt.nameEn : lt.nameLo}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-xs">
+                        <p className="font-medium text-slate-700 lao-prose">
+                          {(lang === 'lo' ? lt.legalRefLo : lt.legalRefEn) || '—'}
+                        </p>
+                        {(lang === 'lo' ? lt.legalNoteLo : lt.legalNoteEn) && (
+                          <p className="text-[11px] text-slate-500 lao-prose mt-0.5 max-w-xs">
+                            {lang === 'lo' ? lt.legalNoteLo : lt.legalNoteEn}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                        <span
+                          className={
+                            lt.paid ? 'text-[#2E9E5B] font-medium' : 'text-[#B7791F] font-medium'
+                          }
+                        >
+                          {lt.paid ? t(lang, 'paidLeaveLabel') : t(lang, 'unpaidLeaveLabel')}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono-num text-xs font-semibold text-[#0B2A4A] whitespace-nowrap">
+                        {lt.defaultQuotaDays} {t(lang, 'daysUnit')}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openLeaveTypeEditModal(lt)}
+                            className="p-1.5 rounded text-slate-500 hover:text-[#0F7C80] hover:bg-slate-100"
+                            aria-label={t(lang, 'editLabel')}
+                            title={t(lang, 'editLabel')}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          {!lt.isSystem && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveLeaveType(lt.code)}
+                              className="p-1.5 rounded text-slate-400 hover:text-[#C62828] hover:bg-red-50"
+                              aria-label={t(lang, 'remove')}
+                              title={t(lang, 'remove')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* 4. Offline Debug Setting */}
           <section className="bg-white border border-slate-200 rounded-lg p-5 text-sm">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -420,11 +571,13 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         role={role}
         initialTab={settingsModalTab}
         editingHoliday={editingHoliday}
+        editingLeaveType={editingLeaveType}
         customHolidays={customHolidays}
         carryOverRules={carryOver}
         onClose={() => setSettingsModalOpen(false)}
         onHolidaysSaved={handleHolidaysSaved}
         onCarryOverSaved={handleCarryOverSaved}
+        onLeaveTypesSaved={handleLeaveTypesSaved}
       />
     </div>
   );

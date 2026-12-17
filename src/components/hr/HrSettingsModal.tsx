@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Check, Pencil, Plus, Settings2, X } from 'lucide-react';
+import { Calendar, Check, Palmtree, Pencil, Plus, Settings2, X } from 'lucide-react';
 import { t } from '../../i18n/dictionary';
-import { saveCustomHolidays, saveLeaveCarryOverRules } from '../../services/hr';
+import { saveCustomHolidays, saveLeaveCarryOverRules, saveLeaveType } from '../../services/hr';
 import {
   Language,
   LeaveCarryOverRules,
+  LeaveIconKey,
+  LeaveTypeDefinition,
   LunarHoliday,
   UserRole,
 } from '../../types';
 import { FIXED_LAO_HOLIDAYS, formatDateDDMMYYYY } from '../../utils/format';
+import { LEAVE_ICON_CHOICES, LeaveTypeBadgeIcon } from './LeaveTypeDropdown';
 
-export type HrSettingsModalTab = 'HOLIDAY' | 'CARRY_OVER';
+export type HrSettingsModalTab = 'HOLIDAY' | 'CARRY_OVER' | 'LEAVE_TYPES';
 
 interface HrSettingsModalProps {
   isOpen: boolean;
@@ -19,11 +22,13 @@ interface HrSettingsModalProps {
   role: UserRole;
   initialTab: HrSettingsModalTab;
   editingHoliday: LunarHoliday | null;
+  editingLeaveType?: LeaveTypeDefinition | null;
   customHolidays: LunarHoliday[];
   carryOverRules: LeaveCarryOverRules;
   onClose: () => void;
   onHolidaysSaved: (updated: LunarHoliday[]) => void;
   onCarryOverSaved: (updated: LeaveCarryOverRules) => void;
+  onLeaveTypesSaved?: (updated: LeaveTypeDefinition[]) => void;
 }
 
 export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
@@ -33,11 +38,13 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
   role,
   initialTab,
   editingHoliday,
+  editingLeaveType,
   customHolidays,
   carryOverRules,
   onClose,
   onHolidaysSaved,
   onCarryOverSaved,
+  onLeaveTypesSaved,
 }) => {
   const [activeTab, setActiveTab] = useState<HrSettingsModalTab>(initialTab);
 
@@ -54,11 +61,24 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
   const [carryOverError, setCarryOverError] = useState<string | null>(null);
   const [savingCarryOver, setSavingCarryOver] = useState(false);
 
+  // Leave type draft state
+  const [leaveCode, setLeaveCode] = useState<string | undefined>(undefined);
+  const [leaveNameLo, setLeaveNameLo] = useState('');
+  const [leaveNameEn, setLeaveNameEn] = useState('');
+  const [leaveLegalRefLo, setLeaveLegalRefLo] = useState('');
+  const [leaveLegalRefEn, setLeaveLegalRefEn] = useState('');
+  const [leaveQuota, setLeaveQuota] = useState(5);
+  const [leavePaid, setLeavePaid] = useState(true);
+  const [leaveIcon, setLeaveIcon] = useState<LeaveIconKey>('CALENDAR');
+  const [leaveTypeError, setLeaveTypeError] = useState<string | null>(null);
+  const [savingLeaveType, setSavingLeaveType] = useState(false);
+
   useEffect(() => {
     if (!isOpen) return;
     setActiveTab(initialTab);
     setHolidayError(null);
     setCarryOverError(null);
+    setLeaveTypeError(null);
 
     if (editingHoliday) {
       setHolidayId(editingHoliday.id);
@@ -72,8 +92,28 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
       setHolidayNameEn('');
     }
 
+    if (editingLeaveType) {
+      setLeaveCode(editingLeaveType.code);
+      setLeaveNameLo(editingLeaveType.nameLo);
+      setLeaveNameEn(editingLeaveType.nameEn);
+      setLeaveLegalRefLo(editingLeaveType.legalRefLo ?? '');
+      setLeaveLegalRefEn(editingLeaveType.legalRefEn ?? '');
+      setLeaveQuota(editingLeaveType.defaultQuotaDays);
+      setLeavePaid(editingLeaveType.paid);
+      setLeaveIcon(editingLeaveType.iconKey);
+    } else {
+      setLeaveCode(undefined);
+      setLeaveNameLo('');
+      setLeaveNameEn('');
+      setLeaveLegalRefLo('');
+      setLeaveLegalRefEn('');
+      setLeaveQuota(5);
+      setLeavePaid(true);
+      setLeaveIcon('CALENDAR');
+    }
+
     setDraftRules({ ...carryOverRules });
-  }, [isOpen, initialTab, editingHoliday, carryOverRules]);
+  }, [isOpen, initialTab, editingHoliday, editingLeaveType, carryOverRules]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -151,6 +191,47 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
     }
   };
 
+  const handleSaveLeaveType = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLeaveTypeError(null);
+
+    if (!leaveNameLo.trim()) {
+      setLeaveTypeError(t(lang, 'requiredError'));
+      return;
+    }
+    if (Number.isNaN(leaveQuota) || leaveQuota < 1 || leaveQuota > 365) {
+      setLeaveTypeError(t(lang, 'leaveTypeQuotaError'));
+      return;
+    }
+
+    setSavingLeaveType(true);
+    try {
+      const updated = await saveLeaveType(
+        {
+          code: leaveCode,
+          nameLo: leaveNameLo.trim(),
+          nameEn: leaveNameEn.trim() || leaveNameLo.trim(),
+          defaultQuotaDays: leaveQuota,
+          paid: leavePaid,
+          iconKey: leaveIcon,
+          legalRefLo: leaveLegalRefLo.trim() || undefined,
+          legalRefEn: leaveLegalRefEn.trim() || undefined,
+        },
+        role
+      );
+      onLeaveTypesSaved?.(updated);
+      onClose();
+    } catch (err) {
+      if (err instanceof Error && err.message === 'LEAVE_TYPE_DUPLICATE') {
+        setLeaveTypeError(t(lang, 'leaveTypeDuplicateError'));
+      } else {
+        setLeaveTypeError(t(lang, 'leaveTypeQuotaError'));
+      }
+    } finally {
+      setSavingLeaveType(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4"
@@ -177,7 +258,11 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
                 ? holidayId
                   ? t(lang, 'editHolidayTitle')
                   : t(lang, 'addLunarHoliday')
-                : t(lang, 'leaveCarryOverTitle')}
+                : activeTab === 'CARRY_OVER'
+                  ? t(lang, 'leaveCarryOverTitle')
+                  : leaveCode
+                    ? t(lang, 'editLeaveTypeTitle')
+                    : t(lang, 'addLeaveTypeBtn')}
             </p>
           </div>
           <button
@@ -192,14 +277,14 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
 
         {/* Section Tabs */}
         <div className="px-5 pt-4">
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 border border-slate-200 rounded-lg">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 border border-slate-200 rounded-lg">
             <button
               type="button"
               onClick={() => {
                 setActiveTab('HOLIDAY');
                 setHolidayError(null);
               }}
-              className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 transition-colors ${
+              className={`min-h-[40px] px-2.5 py-1.5 text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 transition-colors ${
                 activeTab === 'HOLIDAY'
                   ? 'bg-[#0F7C80] text-white'
                   : 'text-slate-700 hover:text-slate-900'
@@ -214,7 +299,7 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
                 setActiveTab('CARRY_OVER');
                 setCarryOverError(null);
               }}
-              className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 transition-colors ${
+              className={`min-h-[40px] px-2.5 py-1.5 text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 transition-colors ${
                 activeTab === 'CARRY_OVER'
                   ? 'bg-[#0F7C80] text-white'
                   : 'text-slate-700 hover:text-slate-900'
@@ -222,6 +307,21 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
             >
               <Settings2 className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{t(lang, 'leaveCarryOverTitle')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('LEAVE_TYPES');
+                setLeaveTypeError(null);
+              }}
+              className={`min-h-[40px] px-2.5 py-1.5 text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 transition-colors ${
+                activeTab === 'LEAVE_TYPES'
+                  ? 'bg-[#0F7C80] text-white'
+                  : 'text-slate-700 hover:text-slate-900'
+              }`}
+            >
+              <Palmtree className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t(lang, 'leaveTypesSettingsTitle')}</span>
             </button>
           </div>
         </div>
@@ -450,6 +550,173 @@ export const HrSettingsModal: React.FC<HrSettingsModalProps> = ({
                 type="submit"
                 disabled={savingCarryOver}
                 className="min-h-[42px] px-4 py-2 text-xs font-semibold rounded-md bg-[#0B2A4A] text-white hover:bg-[#09213a] disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                <Check className="w-4 h-4" />
+                <span>{t(lang, 'saveSettingsBtn')}</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Tab 3: Add / Edit Leave Type */}
+        {activeTab === 'LEAVE_TYPES' && (
+          <form onSubmit={handleSaveLeaveType} className="p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
+              <span className="font-medium text-[#0B2A4A] inline-flex items-center gap-1.5">
+                {leaveCode ? (
+                  <Pencil className="w-3.5 h-3.5 text-[#0F7C80]" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5 text-[#0F7C80]" />
+                )}
+                <span>{leaveCode ? t(lang, 'editLeaveTypeTitle') : t(lang, 'addLeaveTypeBtn')}</span>
+              </span>
+              {leaveCode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLeaveCode(undefined);
+                    setLeaveNameLo('');
+                    setLeaveNameEn('');
+                    setLeaveLegalRefLo('');
+                    setLeaveLegalRefEn('');
+                    setLeaveQuota(5);
+                    setLeavePaid(true);
+                    setLeaveIcon('CALENDAR');
+                    setLeaveTypeError(null);
+                  }}
+                  className="text-[#0F7C80] font-semibold hover:underline"
+                >
+                  + {t(lang, 'addLeaveTypeBtn')}
+                </button>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {t(lang, 'leaveTypeNameLoLabel')}
+              </label>
+              <input
+                type="text"
+                value={leaveNameLo}
+                onChange={(e) => {
+                  setLeaveNameLo(e.target.value);
+                  setLeaveTypeError(null);
+                }}
+                placeholder={t(lang, 'leaveTypeNameLoLabel')}
+                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm lao-prose min-h-[42px]"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {t(lang, 'leaveTypeNameEnLabel')}
+              </label>
+              <input
+                type="text"
+                value={leaveNameEn}
+                onChange={(e) => {
+                  setLeaveNameEn(e.target.value);
+                  setLeaveTypeError(null);
+                }}
+                placeholder={t(lang, 'leaveTypeNameEnLabel')}
+                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm min-h-[42px]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t(lang, 'legalRefLoLabel')}
+                </label>
+                <input
+                  type="text"
+                  value={leaveLegalRefLo}
+                  onChange={(e) => setLeaveLegalRefLo(e.target.value)}
+                  placeholder="ກົດໝາຍແຮງງານ ມາດຕາ ..."
+                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-xs lao-prose min-h-[40px]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t(lang, 'legalRefEnLabel')}
+                </label>
+                <input
+                  type="text"
+                  value={leaveLegalRefEn}
+                  onChange={(e) => setLeaveLegalRefEn(e.target.value)}
+                  placeholder="Labor Law Art. ..."
+                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-xs min-h-[40px]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t(lang, 'leaveTypeQuotaLabel')}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={leaveQuota}
+                  onChange={(e) => {
+                    setLeaveQuota(parseInt(e.target.value || '1', 10));
+                    setLeaveTypeError(null);
+                  }}
+                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm tabular-nums min-h-[42px]"
+                />
+              </div>
+
+              <label className="flex items-center gap-2.5 cursor-pointer p-2.5 rounded-md border border-slate-200 bg-slate-50/70 min-h-[42px] text-xs font-medium text-[#0B2A4A]">
+                <input
+                  type="checkbox"
+                  checked={leavePaid}
+                  onChange={(e) => setLeavePaid(e.target.checked)}
+                />
+                <span>{t(lang, 'paidLeaveLabel')}</span>
+              </label>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-slate-700">{t(lang, 'leaveTypeIconLabel')}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {LEAVE_ICON_CHOICES.map((iconKey) => (
+                  <button
+                    key={iconKey}
+                    type="button"
+                    onClick={() => setLeaveIcon(iconKey)}
+                    className={`p-1 rounded-md border transition-all ${
+                      leaveIcon === iconKey
+                        ? 'border-[#0F7C80] ring-2 ring-[#0F7C80]/25 bg-teal-50/40'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <LeaveTypeBadgeIcon iconKey={iconKey} />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {leaveTypeError && (
+              <div className="bg-red-50 border border-red-200 text-[#C62828] rounded-md px-3 py-2 text-xs font-medium lao-prose">
+                {leaveTypeError}
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[42px] px-4 py-2 text-xs font-semibold rounded-md border border-slate-300 text-slate-700 bg-white hover:bg-slate-50"
+              >
+                {t(lang, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={savingLeaveType}
+                className="min-h-[42px] px-4 py-2 text-xs font-semibold rounded-md bg-[#0F7C80] text-white hover:bg-[#0c6569] disabled:opacity-50 inline-flex items-center gap-1.5"
               >
                 <Check className="w-4 h-4" />
                 <span>{t(lang, 'saveSettingsBtn')}</span>

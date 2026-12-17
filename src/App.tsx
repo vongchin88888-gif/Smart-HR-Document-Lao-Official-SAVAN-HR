@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   BookOpenCheck,
   Briefcase,
   Calendar,
+  CalendarDays,
   CheckSquare,
   Clock,
   CreditCard,
@@ -12,6 +13,7 @@ import {
   FileText,
   Home,
   LayoutDashboard,
+  MapPin,
   Network,
   ScrollText,
   Settings,
@@ -48,6 +50,192 @@ import { PayrollRunScreen } from './components/hr/PayrollRunScreen';
 import { RoleDashboardScreen } from './components/hr/RoleDashboardScreen';
 import { ReportsScreen } from './components/hr/ReportsScreen';
 import { AdminScreen } from './components/hr/AdminScreen';
+import { TeamLeaveCalendarScreen } from './components/hr/TeamLeaveCalendarScreen';
+import { OfficeGeofenceMap } from './components/hr/OfficeGeofenceMap';
+
+interface PageTheme {
+  mainBg: string;
+  accentBar: string;
+  navActive: string;
+  mobileActive: string;
+  asideBg: string;
+}
+
+const DEFAULT_PAGE_THEME: PageTheme = {
+  mainBg: 'bg-[#F2F8FA]',
+  accentBar: 'bg-[#0F7C80]',
+  navActive: 'bg-[#0F7C80]/10 text-[#0F7C80] ring-1 ring-[#0F7C80]/20',
+  mobileActive: 'bg-[#0F7C80] text-white',
+  asideBg: 'bg-[#FAFCFD]',
+};
+
+// Distinct, low-saturation, eye-friendly surface palette per page layout
+const PAGE_THEMES: Record<string, PageTheme> = {
+  // Documents & Policies module (5 pages)
+  'doc-dashboard': {
+    mainBg: 'bg-[#F1F8FA]',
+    accentBar: 'bg-[#0F7C80]',
+    navActive: 'bg-[#0F7C80]/10 text-[#0F7C80] ring-1 ring-[#0F7C80]/20',
+    mobileActive: 'bg-[#0F7C80] text-white',
+    asideBg: 'bg-[#FAFDFE]',
+  },
+  'doc-input': {
+    mainBg: 'bg-[#FAF7F1]',
+    accentBar: 'bg-[#9A6B2F]',
+    navActive: 'bg-amber-900/10 text-[#8A5A1E] ring-1 ring-amber-800/20',
+    mobileActive: 'bg-[#9A6B2F] text-white',
+    asideBg: 'bg-[#FEFCF9]',
+  },
+  'doc-report': {
+    mainBg: 'bg-[#F2F5FA]',
+    accentBar: 'bg-[#2B547E]',
+    navActive: 'bg-sky-900/10 text-[#1E446B] ring-1 ring-sky-800/20',
+    mobileActive: 'bg-[#2B547E] text-white',
+    asideBg: 'bg-[#FAFBFD]',
+  },
+  'doc-graphic': {
+    mainBg: 'bg-[#F5F3FA]',
+    accentBar: 'bg-[#5E4B8B]',
+    navActive: 'bg-violet-900/10 text-[#533F80] ring-1 ring-violet-800/20',
+    mobileActive: 'bg-[#5E4B8B] text-white',
+    asideBg: 'bg-[#FCFBFD]',
+  },
+  'doc-policies': {
+    mainBg: 'bg-[#F1F8F4]',
+    accentBar: 'bg-[#2E7D5B]',
+    navActive: 'bg-emerald-900/10 text-[#23694B] ring-1 ring-emerald-800/20',
+    mobileActive: 'bg-[#2E7D5B] text-white',
+    asideBg: 'bg-[#FAFCFB]',
+  },
+
+  // HR & Payroll module (18 pages)
+  'hr-dashboard': {
+    mainBg: 'bg-[#F1F5FB]',
+    accentBar: 'bg-[#234E82]',
+    navActive: 'bg-blue-900/10 text-[#1F4675] ring-1 ring-blue-800/20',
+    mobileActive: 'bg-[#234E82] text-white',
+    asideBg: 'bg-[#FAFBFD]',
+  },
+  'hr-home': {
+    mainBg: 'bg-[#F0F9F7]',
+    accentBar: 'bg-[#0F7C80]',
+    navActive: 'bg-teal-900/10 text-[#0D6B6F] ring-1 ring-teal-800/20',
+    mobileActive: 'bg-[#0F7C80] text-white',
+    asideBg: 'bg-[#F9FCFC]',
+  },
+  'hr-profile': {
+    mainBg: 'bg-[#F3F4FB]',
+    accentBar: 'bg-[#3E4E88]',
+    navActive: 'bg-indigo-900/10 text-[#36447A] ring-1 ring-indigo-800/20',
+    mobileActive: 'bg-[#3E4E88] text-white',
+    asideBg: 'bg-[#FBFCFE]',
+  },
+  'hr-attendance': {
+    mainBg: 'bg-[#EFF8F8]',
+    accentBar: 'bg-[#136F75]',
+    navActive: 'bg-cyan-900/10 text-[#105F64] ring-1 ring-cyan-800/20',
+    mobileActive: 'bg-[#136F75] text-white',
+    asideBg: 'bg-[#FAFDFD]',
+  },
+  'hr-leave': {
+    mainBg: 'bg-[#F2F9F3]',
+    accentBar: 'bg-[#2A7B56]',
+    navActive: 'bg-emerald-900/10 text-[#226647] ring-1 ring-emerald-800/20',
+    mobileActive: 'bg-[#2A7B56] text-white',
+    asideBg: 'bg-[#FAFDFB]',
+  },
+  'hr-payslip': {
+    mainBg: 'bg-[#FAF7F0]',
+    accentBar: 'bg-[#936521]',
+    navActive: 'bg-amber-900/10 text-[#7F561A] ring-1 ring-amber-800/20',
+    mobileActive: 'bg-[#936521] text-white',
+    asideBg: 'bg-[#FEFCF8]',
+  },
+  'hr-requests': {
+    mainBg: 'bg-[#FAF3F6]',
+    accentBar: 'bg-[#8D4B63]',
+    navActive: 'bg-rose-900/10 text-[#7A3F54] ring-1 ring-rose-800/20',
+    mobileActive: 'bg-[#8D4B63] text-white',
+    asideBg: 'bg-[#FEFBFD]',
+  },
+  'hr-team': {
+    mainBg: 'bg-[#F0F6FC]',
+    accentBar: 'bg-[#29608F]',
+    navActive: 'bg-sky-900/10 text-[#22517A] ring-1 ring-sky-800/20',
+    mobileActive: 'bg-[#29608F] text-white',
+    asideBg: 'bg-[#FAFCFE]',
+  },
+  'hr-team_calendar': {
+    mainBg: 'bg-[#F5F3FB]',
+    accentBar: 'bg-[#5D4B92]',
+    navActive: 'bg-purple-900/10 text-[#4F3F7E] ring-1 ring-purple-800/20',
+    mobileActive: 'bg-[#5D4B92] text-white',
+    asideBg: 'bg-[#FCFBFE]',
+  },
+  'hr-office_map': {
+    mainBg: 'bg-[#EFF9F4]',
+    accentBar: 'bg-[#1F7A5C]',
+    navActive: 'bg-emerald-900/10 text-[#19664C] ring-1 ring-emerald-800/20',
+    mobileActive: 'bg-[#1F7A5C] text-white',
+    asideBg: 'bg-[#F9FDFB]',
+  },
+  'hr-approvals': {
+    mainBg: 'bg-[#FBF6F1]',
+    accentBar: 'bg-[#9B5B2A]',
+    navActive: 'bg-orange-900/10 text-[#864D22] ring-1 ring-orange-800/20',
+    mobileActive: 'bg-[#9B5B2A] text-white',
+    asideBg: 'bg-[#FEFCFA]',
+  },
+  'hr-employees': {
+    mainBg: 'bg-[#EFF7FA]',
+    accentBar: 'bg-[#1D6B87]',
+    navActive: 'bg-cyan-900/10 text-[#175B73] ring-1 ring-cyan-800/20',
+    mobileActive: 'bg-[#1D6B87] text-white',
+    asideBg: 'bg-[#FAFCFD]',
+  },
+  'hr-org_chart': {
+    mainBg: 'bg-[#F6F3FA]',
+    accentBar: 'bg-[#67468C]',
+    navActive: 'bg-violet-900/10 text-[#583B78] ring-1 ring-violet-800/20',
+    mobileActive: 'bg-[#67468C] text-white',
+    asideBg: 'bg-[#FCFBFE]',
+  },
+  'hr-payroll': {
+    mainBg: 'bg-[#F6F8F1]',
+    accentBar: 'bg-[#5A6F2B]',
+    navActive: 'bg-lime-900/10 text-[#4B5E22] ring-1 ring-lime-800/20',
+    mobileActive: 'bg-[#5A6F2B] text-white',
+    asideBg: 'bg-[#FCFDFA]',
+  },
+  'hr-reports': {
+    mainBg: 'bg-[#F8F3F7]',
+    accentBar: 'bg-[#76436C]',
+    navActive: 'bg-fuchsia-900/10 text-[#64375B] ring-1 ring-fuchsia-800/20',
+    mobileActive: 'bg-[#76436C] text-white',
+    asideBg: 'bg-[#FDFAFD]',
+  },
+  'hr-admin_users': {
+    mainBg: 'bg-[#F3F5F8]',
+    accentBar: 'bg-[#3A4F66]',
+    navActive: 'bg-slate-800/10 text-[#2E4054] ring-1 ring-slate-700/20',
+    mobileActive: 'bg-[#3A4F66] text-white',
+    asideBg: 'bg-[#FBFCFD]',
+  },
+  'hr-admin_audit': {
+    mainBg: 'bg-[#F7F5F2]',
+    accentBar: 'bg-[#695948]',
+    navActive: 'bg-stone-800/10 text-[#57493B] ring-1 ring-stone-700/20',
+    mobileActive: 'bg-[#695948] text-white',
+    asideBg: 'bg-[#FCFBFA]',
+  },
+  'hr-admin_settings': {
+    mainBg: 'bg-[#F1F7F8]',
+    accentBar: 'bg-[#2B6875]',
+    navActive: 'bg-teal-900/10 text-[#235762] ring-1 ring-teal-800/20',
+    mobileActive: 'bg-[#2B6875] text-white',
+    asideBg: 'bg-[#FAFDFD]',
+  },
+};
 
 interface NavItem {
   id: string;
@@ -69,6 +257,13 @@ export default function App() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('emp-1');
   const [orgChartFocusId, setOrgChartFocusId] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(false);
+  const [quotaExceeded, setQuotaExceeded] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   const activeUser = ROLE_USER_PROFILE[role];
 
@@ -140,6 +335,7 @@ export default function App() {
       { id: 'home', labelLo: t('lo', 'hrNavHome'), labelEn: t('en', 'hrNavHome'), icon: <Home className="w-4 h-4 shrink-0" /> },
       { id: 'profile', labelLo: t('lo', 'hrNavProfile'), labelEn: t('en', 'hrNavProfile'), icon: <User className="w-4 h-4 shrink-0" /> },
       { id: 'attendance', labelLo: t('lo', 'hrNavAttendance'), labelEn: t('en', 'hrNavAttendance'), icon: <Clock className="w-4 h-4 shrink-0" /> },
+      { id: 'office_map', labelLo: t('lo', 'hrNavOfficeMap'), labelEn: t('en', 'hrNavOfficeMap'), icon: <MapPin className="w-4 h-4 shrink-0" /> },
       { id: 'leave', labelLo: t('lo', 'hrNavLeave'), labelEn: t('en', 'hrNavLeave'), icon: <Calendar className="w-4 h-4 shrink-0" /> },
       { id: 'payslip', labelLo: t('lo', 'hrNavPayslip'), labelEn: t('en', 'hrNavPayslip'), icon: <CreditCard className="w-4 h-4 shrink-0" /> },
       { id: 'requests', labelLo: t('lo', 'hrNavRequests'), labelEn: t('en', 'hrNavRequests'), icon: <ScrollText className="w-4 h-4 shrink-0" /> },
@@ -154,6 +350,7 @@ export default function App() {
         { id: 'dashboard', labelLo: t('lo', 'hrNavDashboard'), labelEn: t('en', 'hrNavDashboard'), icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
         ...employeeMenu,
         { id: 'team', labelLo: t('lo', 'hrNavTeam'), labelEn: t('en', 'hrNavTeam'), icon: <Users className="w-4 h-4 shrink-0" /> },
+        { id: 'team_calendar', labelLo: t('lo', 'hrNavTeamCalendar'), labelEn: t('en', 'hrNavTeamCalendar'), icon: <CalendarDays className="w-4 h-4 shrink-0" /> },
         { id: 'org_chart', labelLo: t('lo', 'hrNavOrgChart'), labelEn: t('en', 'hrNavOrgChart'), icon: <Network className="w-4 h-4 shrink-0" /> },
         { id: 'approvals', labelLo: t('lo', 'hrNavApprovals'), labelEn: t('en', 'hrNavApprovals'), icon: <CheckSquare className="w-4 h-4 shrink-0" /> },
         { id: 'reports', labelLo: t('lo', 'hrNavReports'), labelEn: t('en', 'hrNavReports'), icon: <FileText className="w-4 h-4 shrink-0" /> },
@@ -165,6 +362,7 @@ export default function App() {
         { id: 'dashboard', labelLo: t('lo', 'hrNavDashboard'), labelEn: t('en', 'hrNavDashboard'), icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
         ...employeeMenu,
         { id: 'team', labelLo: t('lo', 'hrNavTeam'), labelEn: t('en', 'hrNavTeam'), icon: <Users className="w-4 h-4 shrink-0" /> },
+        { id: 'team_calendar', labelLo: t('lo', 'hrNavTeamCalendar'), labelEn: t('en', 'hrNavTeamCalendar'), icon: <CalendarDays className="w-4 h-4 shrink-0" /> },
         { id: 'approvals', labelLo: t('lo', 'hrNavApprovals'), labelEn: t('en', 'hrNavApprovals'), icon: <CheckSquare className="w-4 h-4 shrink-0" /> },
         { id: 'employees', labelLo: t('lo', 'hrNavEmployees'), labelEn: t('en', 'hrNavEmployees'), icon: <Briefcase className="w-4 h-4 shrink-0" /> },
         { id: 'org_chart', labelLo: t('lo', 'hrNavOrgChart'), labelEn: t('en', 'hrNavOrgChart'), icon: <Network className="w-4 h-4 shrink-0" /> },
@@ -176,6 +374,7 @@ export default function App() {
       return [
         { id: 'dashboard', labelLo: t('lo', 'hrNavDashboard'), labelEn: t('en', 'hrNavDashboard'), icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
         { id: 'payroll', labelLo: t('lo', 'hrNavPayroll'), labelEn: t('en', 'hrNavPayroll'), icon: <CreditCard className="w-4 h-4 shrink-0" /> },
+        { id: 'office_map', labelLo: t('lo', 'hrNavOfficeMap'), labelEn: t('en', 'hrNavOfficeMap'), icon: <MapPin className="w-4 h-4 shrink-0" /> },
         { id: 'reports', labelLo: t('lo', 'hrNavReports'), labelEn: t('en', 'hrNavReports'), icon: <FileText className="w-4 h-4 shrink-0" /> },
       ];
     }
@@ -183,6 +382,8 @@ export default function App() {
     // ADMIN
     return [
       { id: 'dashboard', labelLo: t('lo', 'hrNavDashboard'), labelEn: t('en', 'hrNavDashboard'), icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
+      { id: 'team_calendar', labelLo: t('lo', 'hrNavTeamCalendar'), labelEn: t('en', 'hrNavTeamCalendar'), icon: <CalendarDays className="w-4 h-4 shrink-0" /> },
+      { id: 'office_map', labelLo: t('lo', 'hrNavOfficeMap'), labelEn: t('en', 'hrNavOfficeMap'), icon: <MapPin className="w-4 h-4 shrink-0" /> },
       { id: 'org_chart', labelLo: t('lo', 'hrNavOrgChart'), labelEn: t('en', 'hrNavOrgChart'), icon: <Network className="w-4 h-4 shrink-0" /> },
       { id: 'admin_users', labelLo: t('lo', 'hrNavAdminUsers'), labelEn: t('en', 'hrNavAdminUsers'), icon: <Shield className="w-4 h-4 shrink-0" /> },
       { id: 'admin_audit', labelLo: t('lo', 'hrNavAdminAudit'), labelEn: t('en', 'hrNavAdminAudit'), icon: <ScrollText className="w-4 h-4 shrink-0" /> },
@@ -193,6 +394,9 @@ export default function App() {
 
   const activeNavList = moduleSection === 'documents' ? docNavItems : hrNavItems;
   const activeNavId = moduleSection === 'documents' ? docScreen : hrScreen;
+  const activeThemeKey =
+    moduleSection === 'documents' ? `doc-${docScreen}` : `hr-${hrScreen}`;
+  const pageTheme = PAGE_THEMES[activeThemeKey] ?? DEFAULT_PAGE_THEME;
 
   const handleSelectNav = (id: string) => {
     if (moduleSection === 'documents') {
@@ -210,7 +414,23 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+    <div
+      className={`min-h-screen flex flex-col text-slate-800 transition-colors duration-300 print:bg-white ${pageTheme.mainBg}`}
+    >
+      {quotaExceeded && (
+        <div className="no-print sticky top-0 z-50 w-full border-b border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-950">
+          ⚠️ Maps Demo Key quota exceeded. See{' '}
+          <a
+            href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold underline"
+          >
+            AI Studio Maps setup
+          </a>{' '}
+          to add your own key.
+        </div>
+      )}
       {/* Top Header Bar */}
       <header className="no-print bg-white border-b border-slate-200 sticky top-0 z-30">
         <div className="max-w-[1440px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -345,9 +565,9 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => handleSelectNav(item.id)}
-                  className={`px-3 py-2 rounded-md text-xs font-medium flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
+                  className={`px-3 py-2 rounded-md text-xs font-medium flex items-center gap-1.5 whitespace-nowrap min-h-[40px] transition-colors ${
                     isActive
-                      ? 'bg-[#0F7C80] text-white'
+                      ? pageTheme.mobileActive
                       : 'text-slate-700 hover:bg-slate-200/70'
                   }`}
                 >
@@ -363,7 +583,9 @@ export default function App() {
       {/* Main Workspace: Desktop Side Navigation + 1280px Max Content Area */}
       <div className="flex-1 flex max-w-[1540px] w-full mx-auto">
         {/* Desktop Side Navigation (>=768px) */}
-        <aside className="no-print hidden md:flex flex-col w-60 shrink-0 bg-white border-r border-slate-200 p-3 gap-1">
+        <aside
+          className={`no-print hidden md:flex flex-col w-60 shrink-0 border-r border-slate-200 p-3 gap-1 transition-colors duration-300 ${pageTheme.asideBg}`}
+        >
           {activeNavList.map((item) => {
             const isActive = activeNavId === item.id;
             return (
@@ -373,8 +595,8 @@ export default function App() {
                 onClick={() => handleSelectNav(item.id)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg flex items-center gap-3 transition-colors ${
                   isActive
-                    ? 'bg-[#0F7C80]/10 text-[#0F7C80]'
-                    : 'text-slate-700 hover:bg-slate-50'
+                    ? pageTheme.navActive
+                    : 'text-slate-700 hover:bg-white/80'
                 }`}
               >
                 {item.icon}
@@ -392,8 +614,10 @@ export default function App() {
         </aside>
 
         {/* Content Container (max-width 1280px) */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6">
-          <div className="max-w-[1280px] mx-auto">
+        <main className="flex-1 min-w-0 flex flex-col">
+          <div className={`no-print h-1 w-full transition-colors duration-300 ${pageTheme.accentBar}`} />
+          <div className="p-4 sm:p-6 flex-1">
+            <div className="max-w-[1280px] mx-auto">
             {moduleSection === 'documents' && (
               <>
                 {docScreen === 'dashboard' && (
@@ -464,6 +688,30 @@ export default function App() {
                     }}
                   />
                 )}
+                {hrScreen === 'team_calendar' && (
+                  <TeamLeaveCalendarScreen
+                    lang={lang}
+                    useBE={useBE}
+                    role={role}
+                    onSelectEmployee={(empId) => {
+                      setSelectedEmployeeId(empId);
+                      setHrScreen('profile');
+                    }}
+                  />
+                )}
+                {hrScreen === 'office_map' && (
+                  <div className="space-y-4">
+                    <div>
+                      <h1 className="text-xl font-bold text-[#0B2A4A] lao-prose">
+                        {t(lang, 'hrNavOfficeMap')}
+                      </h1>
+                      <p className="text-xs text-slate-600 lao-prose mt-0.5">
+                        {t(lang, 'officeMapSubheading')}
+                      </p>
+                    </div>
+                    <OfficeGeofenceMap lang={lang} />
+                  </div>
+                )}
                 {hrScreen === 'org_chart' && (
                   <OrgChartScreen
                     lang={lang}
@@ -528,6 +776,7 @@ export default function App() {
                 )}
               </>
             )}
+            </div>
           </div>
         </main>
       </div>

@@ -1,11 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Eye, FileText, Printer, X } from 'lucide-react';
+import { BarChart3, CalendarRange, Download, Eye, FileText, Printer, TrendingUp, X } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Legend,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { t } from '../../i18n/dictionary';
-import { getPayrollRun, listEmployees, REPORTS_CATALOG } from '../../services/hr';
-import { Employee, Language, PayrollRun, ReportDefinition, UserRole } from '../../types';
+import { getLeaveUtilizationAnalytics, getPayrollRun, listEmployees, REPORTS_CATALOG } from '../../services/hr';
+import {
+  DepartmentLeaveUtilization,
+  Employee,
+  Language,
+  LeaveUtilizationAnalytics,
+  MonthlyAbsencePeriod,
+  PayrollRun,
+  ReportDefinition,
+  UserRole,
+} from '../../types';
 import {
   daysUntil,
   downloadCsv,
+  EN_MONTHS,
   formatDateDDMMYYYY,
   formatKip,
   formatMonthLabel,
@@ -19,10 +43,35 @@ interface ReportsScreenProps {
   role: UserRole;
 }
 
+const LAO_MONTH_SHORT = [
+  'ມ.ກ.',
+  'ກ.ພ.',
+  'ມີ.ນ.',
+  'ມ.ສ.',
+  'ພ.ພ.',
+  'ມິ.ຖ.',
+  'ກ.ລ.',
+  'ສ.ຫ.',
+  'ກ.ຍ.',
+  'ຕ.ລ.',
+  'ພ.ຈ.',
+  'ທ.ວ.',
+];
+
+interface DeptTooltipPayload {
+  payload?: DepartmentLeaveUtilization;
+}
+
+interface AbsenceTooltipPayload {
+  payload?: MonthlyAbsencePeriod & { shortMonth: string; fullMonthLabel: string };
+}
+
 export const ReportsScreen: React.FC<ReportsScreenProps> = ({ lang, useBE, role }) => {
   const [previewReport, setPreviewReport] = useState<ReportDefinition | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [payrollRun, setPayrollRun] = useState<PayrollRun | null>(null);
+  const [leaveAnalytics, setLeaveAnalytics] = useState<LeaveUtilizationAnalytics | null>(null);
+  const [deptMetricView, setDeptMetricView] = useState<'days' | 'pct'>('days');
   const [generatedAt, setGeneratedAt] = useState<string>('');
   const [pdfHintVisible, setPdfHintVisible] = useState<boolean>(false);
 
@@ -30,14 +79,16 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ lang, useBE, role 
 
   useEffect(() => {
     (async () => {
-      const [emps, run] = await Promise.all([
+      const [emps, run, leaveData] = await Promise.all([
         listEmployees(role),
         role === UserRole.PAYROLL_OFFICER || role === UserRole.FINANCE
           ? getPayrollRun()
           : Promise.resolve(null),
+        getLeaveUtilizationAnalytics(role),
       ]);
       setEmployees(emps);
       setPayrollRun(run);
+      setLeaveAnalytics(leaveData);
     })();
   }, [role]);
 
@@ -164,6 +215,45 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ lang, useBE, role 
     }, 150);
   };
 
+  const handleExportLeaveCsv = () => {
+    if (!leaveAnalytics) return;
+    downloadCsv(
+      `leave-utilization-${leaveAnalytics.year}.csv`,
+      [
+        t(lang, 'colDeptShort'),
+        t(lang, 'colHeadcount'),
+        t(lang, 'annualLeave'),
+        t(lang, 'sickLeave'),
+        t(lang, 'personalLeave'),
+        t(lang, 'leavePendingLabel'),
+        t(lang, 'colUsedEntitled'),
+        t(lang, 'colUtilizationPct'),
+      ],
+      leaveAnalytics.byDepartment.map((d) => [
+        `${d.departmentCode} · ${lang === 'lo' ? d.departmentLo : d.departmentEn}`,
+        d.headcount,
+        d.annualDays,
+        d.sickDays,
+        d.personalDays,
+        d.pendingDays,
+        `${d.totalUsedDays} / ${d.entitledDays}`,
+        `${d.utilizationPct}%`,
+      ])
+    );
+  };
+
+  const monthlyChartRows =
+    leaveAnalytics?.monthlyAbsences.map((m) => {
+      const monthIdx = Math.max(0, Math.min(11, parseInt(m.monthKey.split('-')[1] ?? '1', 10) - 1));
+      return {
+        ...m,
+        shortMonth: lang === 'lo' ? LAO_MONTH_SHORT[monthIdx] : EN_MONTHS[monthIdx].slice(0, 3),
+        fullMonthLabel: formatMonthLabel(m.monthKey, lang, useBE),
+      };
+    }) ?? [];
+
+  const peakPeriods = monthlyChartRows.filter((m) => m.isPeak);
+
   const payrollTotals = payrollRun
     ? payrollRun.payslips.reduce(
         (acc, p) => ({
@@ -187,6 +277,419 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ lang, useBE, role 
         <div className="no-print bg-teal-50 border border-teal-200 text-teal-900 rounded-lg px-4 py-2.5 text-xs">
           {t(lang, 'pdfHint')}
         </div>
+      )}
+
+      {/* Leave Utilization & Peak Absence Analytics */}
+      {leaveAnalytics && (
+        <section className="no-print bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[#0F7C80]" />
+                <h2 className="text-base font-bold text-[#0B2A4A] lao-prose">
+                  {t(lang, 'leaveAnalyticsTitle')}
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5 lao-prose">{t(lang, 'leaveAnalyticsDesc')}</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleExportLeaveCsv}
+              className="self-start sm:self-auto px-3 py-1.5 text-xs font-medium rounded border border-slate-300 bg-white text-[#0B2A4A] hover:bg-slate-50 inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5 text-[#0F7C80]" />
+              {t(lang, 'exportLeaveAnalyticsCsv')}
+            </button>
+          </div>
+
+          {/* 4-Metric Summary Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="border border-slate-200 rounded-lg px-4 py-3 bg-slate-50/70">
+              <p className="text-xs text-slate-500 lao-prose">{t(lang, 'totalLeaveDaysUsedLabel')}</p>
+              <p className="text-xl font-bold text-[#0B2A4A] tabular-nums mt-1">
+                {leaveAnalytics.summary.totalLeaveDays}{' '}
+                <span className="text-xs font-medium text-slate-500">{t(lang, 'daysUnit')}</span>
+              </p>
+            </div>
+            <div className="border border-slate-200 rounded-lg px-4 py-3 bg-slate-50/70">
+              <p className="text-xs text-slate-500 lao-prose">{t(lang, 'avgUtilizationLabel')}</p>
+              <p className="text-xl font-bold text-[#0F7C80] tabular-nums mt-1">
+                {leaveAnalytics.summary.avgUtilizationPct}%
+              </p>
+            </div>
+            <div className="border border-slate-200 rounded-lg px-4 py-3 bg-slate-50/70">
+              <p className="text-xs text-slate-500 lao-prose">{t(lang, 'highestUtilDeptLabel')}</p>
+              <p className="text-sm font-bold text-[#0B2A4A] mt-1 truncate">
+                {leaveAnalytics.summary.topDepartmentCode} ·{' '}
+                <span className="text-[#B7791F] tabular-nums">
+                  {leaveAnalytics.summary.topDepartmentPct}%
+                </span>
+              </p>
+              <p className="text-xs text-slate-500 truncate lao-prose">
+                {lang === 'lo'
+                  ? leaveAnalytics.summary.topDepartmentLo
+                  : leaveAnalytics.summary.topDepartmentEn}
+              </p>
+            </div>
+            <div className="border border-slate-200 rounded-lg px-4 py-3 bg-slate-50/70">
+              <p className="text-xs text-slate-500 lao-prose">{t(lang, 'peakAbsenceMonthLabel')}</p>
+              <p className="text-sm font-bold text-[#C62828] tabular-nums mt-1">
+                {formatMonthLabel(leaveAnalytics.summary.peakMonthKey, lang, useBE)} ·{' '}
+                {leaveAnalytics.summary.peakAbsenceRatePct}%
+              </p>
+              <p className="text-xs text-slate-500 tabular-nums">
+                {leaveAnalytics.summary.peakMonthDays} {t(lang, 'daysUnit')}
+              </p>
+            </div>
+          </div>
+
+          {/* 2 Visual Charts Grid */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            {/* Chart 1: Department Leave Utilization */}
+            <div className="xl:col-span-6 border border-slate-200 rounded-lg p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0B2A4A] lao-prose">
+                    {t(lang, 'deptLeaveUtilTitle')}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5 lao-prose">
+                    {t(lang, 'deptLeaveUtilDesc')}
+                  </p>
+                </div>
+                <div className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDeptMetricView('days')}
+                    className={`px-2.5 py-1 text-xs font-medium rounded ${
+                      deptMetricView === 'days'
+                        ? 'bg-[#0B2A4A] text-white'
+                        : 'text-slate-600 hover:text-[#0B2A4A]'
+                    }`}
+                  >
+                    {t(lang, 'leaveMetricDaysView')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeptMetricView('pct')}
+                    className={`px-2.5 py-1 text-xs font-medium rounded ${
+                      deptMetricView === 'pct'
+                        ? 'bg-[#0B2A4A] text-white'
+                        : 'text-slate-600 hover:text-[#0B2A4A]'
+                    }`}
+                  >
+                    {t(lang, 'leaveMetricPctView')}
+                  </button>
+                </div>
+              </div>
+
+              <div className="h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  {deptMetricView === 'days' ? (
+                    <BarChart
+                      data={leaveAnalytics.byDepartment}
+                      margin={{ top: 10, right: 12, left: -8, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis
+                        dataKey="departmentCode"
+                        tick={{ fontSize: 11, fill: '#334155', fontWeight: 600 }}
+                      />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#475569' }} />
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          const item = (payload?.[0] as DeptTooltipPayload | undefined)?.payload;
+                          if (!active || !item) return null;
+                          return (
+                            <div className="bg-white border border-slate-200 rounded-md shadow-md px-3 py-2 text-xs space-y-1">
+                              <p className="font-bold text-[#0B2A4A] lao-prose">
+                                {item.departmentCode} ·{' '}
+                                {lang === 'lo' ? item.departmentLo : item.departmentEn}
+                              </p>
+                              <p className="text-slate-500 tabular-nums">
+                                {t(lang, 'colHeadcount')}: {item.headcount} · {t(lang, 'colUtilizationPct')}:{' '}
+                                <span className="font-semibold text-[#0F7C80]">{item.utilizationPct}%</span>
+                              </p>
+                              <div className="pt-1 border-t border-slate-100 space-y-0.5 tabular-nums">
+                                <p className="text-[#0F7C80]">
+                                  {t(lang, 'annualLeave')}: {item.annualDays} {t(lang, 'daysUnit')}
+                                </p>
+                                <p className="text-[#0B2A4A]">
+                                  {t(lang, 'sickLeave')}: {item.sickDays} {t(lang, 'daysUnit')}
+                                </p>
+                                <p className="text-[#B7791F]">
+                                  {t(lang, 'personalLeave')}: {item.personalDays} {t(lang, 'daysUnit')}
+                                </p>
+                                {item.pendingDays > 0 && (
+                                  <p className="text-slate-600">
+                                    {t(lang, 'leavePendingLabel')}: {item.pendingDays} {t(lang, 'daysUnit')}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar
+                        dataKey="annualDays"
+                        stackId="leave"
+                        name={t(lang, 'annualLeave')}
+                        fill="#0F7C80"
+                      />
+                      <Bar
+                        dataKey="sickDays"
+                        stackId="leave"
+                        name={t(lang, 'sickLeave')}
+                        fill="#0B2A4A"
+                      />
+                      <Bar
+                        dataKey="personalDays"
+                        stackId="leave"
+                        name={t(lang, 'personalLeave')}
+                        fill="#B7791F"
+                        radius={[4, 4, 0, 0]}
+                      />
+                    </BarChart>
+                  ) : (
+                    <BarChart
+                      data={leaveAnalytics.byDepartment}
+                      margin={{ top: 10, right: 12, left: -8, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis
+                        dataKey="departmentCode"
+                        tick={{ fontSize: 11, fill: '#334155', fontWeight: 600 }}
+                      />
+                      <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11, fill: '#475569' }} />
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          const item = (payload?.[0] as DeptTooltipPayload | undefined)?.payload;
+                          if (!active || !item) return null;
+                          return (
+                            <div className="bg-white border border-slate-200 rounded-md shadow-md px-3 py-2 text-xs space-y-1">
+                              <p className="font-bold text-[#0B2A4A] lao-prose">
+                                {item.departmentCode} ·{' '}
+                                {lang === 'lo' ? item.departmentLo : item.departmentEn}
+                              </p>
+                              <p className="text-slate-700 tabular-nums">
+                                {t(lang, 'colUtilizationPct')}:{' '}
+                                <span className="font-bold text-[#0F7C80]">{item.utilizationPct}%</span>
+                              </p>
+                              <p className="text-slate-500 tabular-nums">
+                                {t(lang, 'colUsedEntitled')}: {item.totalUsedDays} / {item.entitledDays}{' '}
+                                {t(lang, 'daysUnit')}
+                              </p>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar
+                        dataKey="utilizationPct"
+                        name={t(lang, 'colUtilizationPct')}
+                        radius={[4, 4, 0, 0]}
+                      >
+                        {leaveAnalytics.byDepartment.map((entry) => (
+                          <Cell
+                            key={entry.departmentCode}
+                            fill={entry.utilizationPct >= 55 ? '#B7791F' : '#0F7C80'}
+                          />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+
+              {/* Department Breakdown Table */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left border border-slate-200">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="px-2.5 py-2 font-semibold">{t(lang, 'colDeptShort')}</th>
+                      <th className="px-2.5 py-2 font-semibold text-right">{t(lang, 'colHeadcount')}</th>
+                      <th className="px-2.5 py-2 font-semibold text-right">{t(lang, 'colUsedEntitled')}</th>
+                      <th className="px-2.5 py-2 font-semibold text-right">{t(lang, 'colUtilizationPct')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {leaveAnalytics.byDepartment.map((dept) => (
+                      <tr key={dept.departmentCode} className="hover:bg-slate-50">
+                        <td className="px-2.5 py-2">
+                          <span className="font-mono-num font-semibold text-[#0B2A4A]">
+                            {dept.departmentCode}
+                          </span>{' '}
+                          <span className="text-slate-600 lao-prose">
+                            {lang === 'lo' ? dept.departmentLo : dept.departmentEn}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-2 text-right tabular-nums text-slate-700">
+                          {dept.headcount}
+                        </td>
+                        <td className="px-2.5 py-2 text-right tabular-nums text-slate-700">
+                          {dept.totalUsedDays} / {dept.entitledDays} {t(lang, 'daysShortUnit')}
+                        </td>
+                        <td className="px-2.5 py-2 text-right tabular-nums font-semibold">
+                          <span
+                            className={
+                              dept.utilizationPct >= 55 ? 'text-[#B7791F]' : 'text-[#0F7C80]'
+                            }
+                          >
+                            {dept.utilizationPct}%
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Chart 2: Peak Absence Periods */}
+            <div className="xl:col-span-6 border border-slate-200 rounded-lg p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4 text-[#C62828]" />
+                    <h3 className="text-sm font-semibold text-[#0B2A4A] lao-prose">
+                      {t(lang, 'peakAbsenceTitle')}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5 lao-prose">
+                    {t(lang, 'peakAbsenceDesc')}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs text-slate-600 shrink-0">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-[#C62828] inline-block" />
+                    {t(lang, 'peakHighlightLegend')}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-[#0F7C80] inline-block" />
+                    {t(lang, 'normalMonthLegend')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={monthlyChartRows}
+                    margin={{ top: 10, right: 8, left: -10, bottom: 8 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis
+                      dataKey="shortMonth"
+                      tick={{ fontSize: 10, fill: '#475569' }}
+                      interval={0}
+                    />
+                    <YAxis
+                      yAxisId="rate"
+                      unit="%"
+                      tick={{ fontSize: 11, fill: '#475569' }}
+                    />
+                    <YAxis
+                      yAxisId="days"
+                      orientation="right"
+                      allowDecimals={false}
+                      tick={{ fontSize: 11, fill: '#0B2A4A' }}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        const item = (payload?.[0] as AbsenceTooltipPayload | undefined)?.payload;
+                        if (!active || !item) return null;
+                        return (
+                          <div className="bg-white border border-slate-200 rounded-md shadow-md px-3 py-2 text-xs space-y-1 max-w-xs">
+                            <p className="font-bold text-[#0B2A4A]">{item.fullMonthLabel}</p>
+                            <p className="tabular-nums text-slate-700">
+                              {t(lang, 'absenceRateLabel')}:{' '}
+                              <span
+                                className={`font-bold ${
+                                  item.isPeak ? 'text-[#C62828]' : 'text-[#0F7C80]'
+                                }`}
+                              >
+                                {item.absenceRatePct}%
+                              </span>{' '}
+                              · {item.totalDays} {t(lang, 'daysUnit')}
+                            </p>
+                            <p className="text-slate-500 tabular-nums">
+                              {t(lang, 'annualLeave')} {item.annualDays} · {t(lang, 'sickLeave')}{' '}
+                              {item.sickDays} · {t(lang, 'personalLeave')} {item.personalDays}
+                            </p>
+                            {item.isPeak && (item.peakReasonLo || item.peakReasonEn) && (
+                              <p className="text-[#C62828] font-medium pt-1 border-t border-slate-100 lao-prose">
+                                {lang === 'lo' ? item.peakReasonLo : item.peakReasonEn}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      }}
+                    />
+                    <ReferenceLine yAxisId="rate" y={5.5} stroke="#B7791F" strokeDasharray="4 4" />
+                    <Bar
+                      yAxisId="rate"
+                      dataKey="absenceRatePct"
+                      name={t(lang, 'absenceRateLabel')}
+                      radius={[4, 4, 0, 0]}
+                    >
+                      {monthlyChartRows.map((entry) => (
+                        <Cell
+                          key={entry.monthKey}
+                          fill={entry.isPeak ? '#C62828' : '#0F7C80'}
+                        />
+                      ))}
+                    </Bar>
+                    <Line
+                      yAxisId="days"
+                      type="monotone"
+                      dataKey="totalDays"
+                      name={t(lang, 'totalLeaveDaysUsedLabel')}
+                      stroke="#0B2A4A"
+                      strokeWidth={2}
+                      dot={{ r: 3, fill: '#0B2A4A' }}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+
+              {/* Identified Peak Absence Windows Callout List (zero pills, clean tabular rows) */}
+              <div className="border border-slate-200 rounded-md overflow-hidden">
+                <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center gap-1.5">
+                  <CalendarRange className="w-3.5 h-3.5 text-[#C62828]" />
+                  <span className="text-xs font-semibold text-[#0B2A4A] lao-prose">
+                    {t(lang, 'peakPeriodsCalloutTitle')}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {peakPeriods.map((peak) => (
+                    <div
+                      key={peak.monthKey}
+                      className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[#0B2A4A] tabular-nums">
+                          {peak.fullMonthLabel}
+                        </span>
+                        {(peak.peakReasonLo || peak.peakReasonEn) && (
+                          <span className="text-slate-500 lao-prose">
+                            {' '}
+                            · {lang === 'lo' ? peak.peakReasonLo : peak.peakReasonEn}
+                          </span>
+                        )}
+                      </div>
+                      <div className="shrink-0 font-mono-num tabular-nums text-right">
+                        <span className="font-bold text-[#C62828]">{peak.absenceRatePct}%</span>
+                        <span className="text-slate-500">
+                          {' '}
+                          · {peak.totalDays} {t(lang, 'daysShortUnit')}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Reports Catalog Table */}

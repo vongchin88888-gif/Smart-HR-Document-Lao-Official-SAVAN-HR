@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
+  BookOpenCheck,
   Calendar,
   CheckCircle,
   Clock,
@@ -11,15 +13,19 @@ import {
   LogOut,
   MapPin,
   RefreshCw,
+  Search,
   User,
   WifiOff,
 } from 'lucide-react';
 import { t } from '../../i18n/dictionary';
+import { getRegister, listSigners } from '../../services/documents';
 import {
   calculateDistanceMeters,
   createLeaveRequest,
   getEmployeeLeaveBalances,
+  getHrSettings,
   listAttendanceLogs,
+  OFFICE_BRANCHES,
   OFFICE_GEOFENCE_ZONE,
   recordAttendancePunch,
   syncPendingAttendanceLogs,
@@ -28,13 +34,27 @@ import {
   AttendanceLogEntry,
   AttendanceMethod,
   AttendancePunchType,
+  DocumentType,
   EmployeeLeaveBalanceSummary,
   HrScreen,
   Language,
+  LeaveCarryOverRules,
   LeaveCategory,
+  OfficialDocument,
+  Signer,
 } from '../../types';
 import { downloadCsv, formatDateDDMMYYYY, formatKip } from '../../utils/format';
+import { EmptyState, LoadingState } from '../common/StateViews';
+import { HrPolicyReaderCard } from '../documents/HrPolicyViewer';
+import { LeavePolicyQuiz } from '../documents/LeavePolicyQuiz';
 import { LeaveRequestModal } from './LeaveRequestModal';
+import {
+  LeaveTypeBadgeIcon,
+  LeaveTypeDropdown,
+  resolveLeaveIconKey,
+  resolveLeaveTypeName,
+} from './LeaveTypeDropdown';
+import { OfficeGeofenceMap } from './OfficeGeofenceMap';
 
 interface EmployeeHomeScreenProps {
   lang: Language;
@@ -55,6 +75,7 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
 }) => {
   const [checkedInTime, setCheckedInTime] = useState<string | null>(null);
   const [pendingSync, setPendingSync] = useState(false);
+  const [leaveFormCategory, setLeaveFormCategory] = useState<LeaveCategory>('ANNUAL');
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveSubmitted, setLeaveSubmitted] = useState(false);
 
@@ -64,6 +85,7 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
   const [biometricScanning, setBiometricScanning] = useState(false);
   const [biometricVerified, setBiometricVerified] = useState(false);
   const [distanceMeters, setDistanceMeters] = useState<number>(38);
+  const [selectedBranchCode, setSelectedBranchCode] = useState<'VTE_HQ' | 'HONGSA_FAB'>('VTE_HQ');
   const [locatingGps, setLocatingGps] = useState(false);
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
   const [logs, setLogs] = useState<AttendanceLogEntry[]>([]);
@@ -71,6 +93,16 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [leaveModalCategory, setLeaveModalCategory] = useState<LeaveCategory>('ANNUAL');
   const [quickLeaveNotice, setQuickLeaveNotice] = useState<string | null>(null);
+
+  // Employee Leave section tabs & Company Leave Policy Regulations state
+  const [leaveSubTab, setLeaveSubTab] = useState<'request' | 'policy'>('request');
+  const [policyViewMode, setPolicyViewMode] = useState<'reader' | 'quiz'>('reader');
+  const [policyDocs, setPolicyDocs] = useState<OfficialDocument[]>([]);
+  const [policySigners, setPolicySigners] = useState<Signer[]>([]);
+  const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
+  const [policySearch, setPolicySearch] = useState('');
+  const [policyLoading, setPolicyLoading] = useState(false);
+  const [carryOverRules, setCarryOverRules] = useState<LeaveCarryOverRules | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -90,7 +122,33 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
     })();
   }, [employeeId]);
 
-  const withinGeofence = distanceMeters <= OFFICE_GEOFENCE_ZONE.radiusMeters;
+  useEffect(() => {
+    if (activeTab !== 'leave') return;
+    let active = true;
+    (async () => {
+      setPolicyLoading(true);
+      const [docs, signersList, settings] = await Promise.all([
+        getRegister({ type: DocumentType.HR_POLICY }),
+        listSigners(),
+        getHrSettings(),
+      ]);
+      if (!active) return;
+      setPolicyDocs(docs);
+      setPolicySigners(signersList);
+      setCarryOverRules(settings.leaveCarryOver);
+      setSelectedPolicyId((prev) =>
+        prev && docs.some((d) => d.id === prev) ? prev : docs[0]?.id ?? null
+      );
+      setPolicyLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
+
+  const activeZone =
+    OFFICE_BRANCHES.find((b) => b.code === selectedBranchCode) ?? OFFICE_GEOFENCE_ZONE;
+  const withinGeofence = distanceMeters <= activeZone.radiusMeters;
 
   const handleBiometricScan = () => {
     setAttendanceError(null);
@@ -100,6 +158,20 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
       setBiometricVerified(true);
     }, 550);
   };
+
+  const handleMapSelectBranch = useCallback((code: 'VTE_HQ' | 'HONGSA_FAB') => {
+    setSelectedBranchCode(code);
+    setAttendanceError(null);
+  }, []);
+
+  const handleMapLiveDistanceChange = useCallback(
+    (code: 'VTE_HQ' | 'HONGSA_FAB', dist: number) => {
+      if (code === selectedBranchCode) {
+        setDistanceMeters(dist);
+      }
+    },
+    [selectedBranchCode]
+  );
 
   const handleDetectGps = () => {
     setAttendanceError(null);
@@ -113,8 +185,8 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
         const dist = calculateDistanceMeters(
           pos.coords.latitude,
           pos.coords.longitude,
-          OFFICE_GEOFENCE_ZONE.lat,
-          OFFICE_GEOFENCE_ZONE.lng
+          activeZone.lat,
+          activeZone.lng
         );
         setDistanceMeters(dist);
         setLocatingGps(false);
@@ -137,7 +209,9 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
         return;
       }
       if (method === 'GEOFENCE' && !withinGeofence) {
-        setAttendanceError(`${t(lang, 'geofenceOutsideError')} (${distanceMeters} m)`);
+        setAttendanceError(
+          `${t(lang, 'geofenceOutsideError')} (${distanceMeters} m / ${activeZone.radiusMeters} m)`
+        );
         return;
       }
     }
@@ -153,11 +227,11 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
       zoneNameLo:
         method === 'BIOMETRIC' && activeTab === 'attendance'
           ? 'ອຸປະກອນມືຖື (ຢືນຢັນຊີວະມິຕິ)'
-          : OFFICE_GEOFENCE_ZONE.nameLo,
+          : activeZone.nameLo,
       zoneNameEn:
         method === 'BIOMETRIC' && activeTab === 'attendance'
           ? 'Mobile Biometric'
-          : OFFICE_GEOFENCE_ZONE.nameEn,
+          : activeZone.nameEn,
       distanceMeters:
         method === 'GEOFENCE' || activeTab === 'home' ? distanceMeters : undefined,
       withinGeofence:
@@ -210,8 +284,12 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
     setLeaveModalOpen(true);
   };
 
-  const handleQuickModalSubmitted = async () => {
+  const refreshLeaveBalances = async () => {
     setLeaveSummary(await getEmployeeLeaveBalances(employeeId));
+  };
+
+  const handleQuickModalSubmitted = async () => {
+    await refreshLeaveBalances();
     setLeaveModalOpen(false);
     setQuickLeaveNotice(t(lang, 'leaveQuickSubmitSuccess'));
     setTimeout(() => setQuickLeaveNotice(null), 5000);
@@ -220,14 +298,18 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
   const handleLeaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leaveReason.trim()) return;
+    const allItems = leaveSummary?.items ?? [];
+    const selectedItem = allItems.find((i) => i.type === leaveFormCategory);
+    const labelLo = resolveLeaveTypeName('lo', leaveFormCategory, selectedItem);
+    const labelEn = resolveLeaveTypeName('en', leaveFormCategory, selectedItem);
     await createLeaveRequest({
       employeeId,
-      leaveCategory: 'ANNUAL',
+      leaveCategory: leaveFormCategory,
       days: 1,
-      detailsLo: leaveReason.trim(),
-      detailsEn: leaveReason.trim(),
+      detailsLo: `${labelLo}: ${leaveReason.trim()}`,
+      detailsEn: `${labelEn}: ${leaveReason.trim()}`,
     });
-    setLeaveSummary(await getEmployeeLeaveBalances(employeeId));
+    await refreshLeaveBalances();
     setLeaveReason('');
     setLeaveSubmitted(true);
     setTimeout(() => setLeaveSubmitted(false), 2500);
@@ -323,10 +405,12 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {(
-                  leaveSummary?.items ?? [
+                  leaveSummary?.items.filter((i) =>
+                    ['ANNUAL', 'SICK', 'PERSONAL'].includes(i.type)
+                  ) ?? [
                     { type: 'ANNUAL', remainingDays: 12, entitledDays: 15, usedDays: 3, pendingDays: 0, carryOverDays: 0 },
                     { type: 'SICK', remainingDays: 28, entitledDays: 30, usedDays: 2, pendingDays: 0, carryOverDays: 0 },
-                    { type: 'PERSONAL', remainingDays: 3, entitledDays: 5, usedDays: 2, pendingDays: 0, carryOverDays: 0 },
+                    { type: 'PERSONAL', remainingDays: 2, entitledDays: 3, usedDays: 1, pendingDays: 0, carryOverDays: 0 },
                   ]
                 ).map((item) => {
                   const label =
@@ -519,12 +603,44 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
 
             {method === 'GEOFENCE' && (
               <div className="border border-slate-200 bg-slate-50/70 rounded-lg p-4 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                {/* Branch Geo-fence Zone Selector */}
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-slate-600">{t(lang, 'orgSelectBranchZone')}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {OFFICE_BRANCHES.map((branch) => {
+                      const active = selectedBranchCode === branch.code;
+                      return (
+                        <button
+                          key={branch.code}
+                          type="button"
+                          onClick={() => {
+                            setSelectedBranchCode(branch.code);
+                            setAttendanceError(null);
+                          }}
+                          className={`text-left px-3 py-2 rounded-md border text-xs transition-colors ${
+                            active
+                              ? 'border-[#0F7C80] bg-white text-[#0B2A4A] font-semibold ring-1 ring-[#0F7C80]/30'
+                              : 'border-slate-200 bg-white/70 text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          <p className="lao-prose">{lang === 'lo' ? branch.nameLo : branch.nameEn}</p>
+                          <p className="text-[11px] text-slate-500 font-mono-num mt-0.5">
+                            {lang === 'lo' ? branch.provinceLo : branch.provinceEn} · {branch.radiusMeters} m
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                   <div className="space-y-1">
                     <p className="text-sm font-semibold text-[#0B2A4A] lao-prose">
-                      {lang === 'lo' ? OFFICE_GEOFENCE_ZONE.nameLo : OFFICE_GEOFENCE_ZONE.nameEn}
+                      {lang === 'lo' ? activeZone.nameLo : activeZone.nameEn}
                     </p>
-                    <p className="text-xs text-slate-600">{t(lang, 'geofenceZoneLabel')}</p>
+                    <p className="text-xs text-slate-600">
+                      {lang === 'lo' ? activeZone.provinceLo : activeZone.provinceEn} · {activeZone.radiusMeters} m
+                    </p>
                     <p
                       className={`text-xs font-semibold inline-flex items-center gap-1.5 tabular-nums ${
                         withinGeofence ? 'text-[#2E9E5B]' : 'text-[#C62828]'
@@ -536,7 +652,7 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
                         <AlertTriangle className="w-4 h-4" />
                       )}
                       {withinGeofence ? t(lang, 'geofenceInsideLabel') : t(lang, 'geofenceOutsideLabel')}{' '}
-                      ({distanceMeters} m / {OFFICE_GEOFENCE_ZONE.radiusMeters} m)
+                      ({distanceMeters} m / {activeZone.radiusMeters} m)
                     </p>
                   </div>
 
@@ -612,6 +728,15 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Live Real-Time Office Geo-fence Google Map */}
+          <OfficeGeofenceMap
+            compact
+            lang={lang}
+            selectedBranchCode={selectedBranchCode}
+            onSelectBranch={handleMapSelectBranch}
+            onLiveDistanceChange={handleMapLiveDistanceChange}
+          />
 
           {/* Attendance Time Log Table */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -708,26 +833,392 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
       )}
 
       {activeTab === 'leave' && (
-        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4 max-w-xl">
-          <h1 className="text-xl font-bold text-[#0B2A4A]">{t(lang, 'hrNavLeave')}</h1>
-          <form onSubmit={handleLeaveSubmit} className="space-y-3">
-            <textarea
-              rows={3}
-              value={leaveReason}
-              onChange={(e) => setLeaveReason(e.target.value)}
-              placeholder={t(lang, 'reqTypeLeave')}
-              className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#0F7C80] text-white text-sm font-semibold"
+        <div className="space-y-5">
+          {/* Leave Section Header & Dedicated Tabs */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-[#0B2A4A] lao-prose">
+                {t(lang, 'hrNavLeave')}
+              </h1>
+              <p className="text-xs text-slate-500 lao-prose mt-0.5">
+                {t(lang, 'leaveSectionSubheading')}
+              </p>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label={t(lang, 'hrNavLeave')}
+              className="inline-flex p-1 bg-slate-100 border border-slate-200 rounded-lg self-start"
             >
-              {t(lang, 'requestLeaveButton')}
-            </button>
-            {leaveSubmitted && (
-              <p className="text-sm text-[#2E9E5B]">{t(lang, 'savedIndicator')}</p>
-            )}
-          </form>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={leaveSubTab === 'request'}
+                onClick={() => setLeaveSubTab('request')}
+                className={`min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  leaveSubTab === 'request'
+                    ? 'bg-[#0F7C80] text-white'
+                    : 'text-slate-700 hover:text-slate-900'
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                <span>{t(lang, 'leaveTabRequest')}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={leaveSubTab === 'policy'}
+                onClick={() => setLeaveSubTab('policy')}
+                className={`min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  leaveSubTab === 'policy'
+                    ? 'bg-[#0F7C80] text-white'
+                    : 'text-slate-700 hover:text-slate-900'
+                }`}
+              >
+                <BookOpenCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{t(lang, 'leaveTabPolicy')}</span>
+              </button>
+            </div>
+          </div>
+
+          {leaveSubTab === 'request' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Leave Balances Summary */}
+              <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-[#0B2A4A] lao-prose">
+                    {t(lang, 'leaveBalanceCard')}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setLeaveSubTab('policy')}
+                    className="text-xs font-semibold text-[#0F7C80] hover:underline inline-flex items-center gap-1"
+                  >
+                    <BookOpenCheck className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'leaveTabPolicy')}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {(
+                    leaveSummary?.items.filter((i) =>
+                      ['ANNUAL', 'SICK', 'PERSONAL'].includes(i.type)
+                    ) ?? [
+                      { type: 'ANNUAL', remainingDays: 12, entitledDays: 15, usedDays: 3, pendingDays: 0, carryOverDays: 0 },
+                      { type: 'SICK', remainingDays: 28, entitledDays: 30, usedDays: 2, pendingDays: 0, carryOverDays: 0 },
+                      { type: 'PERSONAL', remainingDays: 2, entitledDays: 3, usedDays: 1, pendingDays: 0, carryOverDays: 0 },
+                    ]
+                  ).map((item) => {
+                    const label = resolveLeaveTypeName(lang, item.type, item);
+                    const legalRef = lang === 'lo' ? item.legalRefLo : item.legalRefEn;
+                    const numColor =
+                      item.type === 'ANNUAL'
+                        ? 'text-[#0F7C80]'
+                        : item.type === 'SICK'
+                          ? 'text-[#0B2A4A]'
+                          : 'text-[#B7791F]';
+                    return (
+                      <button
+                        key={item.type}
+                        type="button"
+                        onClick={() => openLeaveModal(item.type)}
+                        className="text-left border border-slate-200 hover:border-[#0F7C80] rounded-md p-3.5 bg-slate-50/50 hover:bg-teal-50/20 transition-colors space-y-1.5"
+                      >
+                        <div className="flex items-center gap-2">
+                          <LeaveTypeBadgeIcon iconKey={resolveLeaveIconKey(item)} size="sm" />
+                          <p className="text-xs font-medium text-slate-700 lao-prose">{label}</p>
+                        </div>
+                        <p className={`text-2xl font-bold tabular-nums leading-none ${numColor}`}>
+                          {item.remainingDays}{' '}
+                          <span className="text-xs font-normal text-slate-500">
+                            {t(lang, 'daysUnit')} / {item.entitledDays}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 tabular-nums">
+                          {t(lang, 'leaveUsedLabel')}: {item.usedDays}
+                          {item.pendingDays > 0
+                            ? ` · ${t(lang, 'leavePendingLabel')}: ${item.pendingDays}`
+                            : ''}
+                        </p>
+                        {legalRef && (
+                          <p className="text-[10px] text-slate-500 lao-prose truncate">{legalRef}</p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Special & Custom Leave Categories */}
+                {leaveSummary &&
+                  leaveSummary.items.some(
+                    (i) => !['ANNUAL', 'SICK', 'PERSONAL'].includes(i.type)
+                  ) && (
+                    <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-slate-600 lao-prose">
+                          {t(lang, 'specialLeaveBalancesTitle')}
+                        </p>
+                        <span className="text-[11px] text-[#0F7C80] font-medium lao-prose">
+                          {t(lang, 'statutoryBadgeLabel')}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {leaveSummary.items
+                          .filter((i) => !['ANNUAL', 'SICK', 'PERSONAL'].includes(i.type))
+                          .map((item) => {
+                            const legalRef = lang === 'lo' ? item.legalRefLo : item.legalRefEn;
+                            return (
+                              <button
+                                key={item.type}
+                                type="button"
+                                onClick={() => openLeaveModal(item.type)}
+                                className="text-left border border-slate-200 hover:border-[#0F7C80] rounded-md px-3 py-2.5 bg-white hover:bg-teal-50/20 transition-colors flex items-center justify-between gap-2.5"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <LeaveTypeBadgeIcon
+                                    iconKey={resolveLeaveIconKey(item)}
+                                    size="sm"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-[#0B2A4A] lao-prose truncate">
+                                      {resolveLeaveTypeName(lang, item.type, item)}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 tabular-nums truncate">
+                                      {item.paid === false
+                                        ? t(lang, 'unpaidLeaveLabel')
+                                        : t(lang, 'paidLeaveLabel')}
+                                      {legalRef ? ` · ${legalRef}` : ''}
+                                      {item.pendingDays > 0
+                                        ? ` · ${t(lang, 'leavePendingLabel')}: ${item.pendingDays}`
+                                        : ''}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="text-sm font-bold text-[#0F7C80] tabular-nums shrink-0">
+                                  {item.remainingDays}/{item.entitledDays} {t(lang, 'daysShortUnit')}
+                                </span>
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
+
+                {quickLeaveNotice && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm pt-2 border-t border-slate-100">
+                    <span className="text-[#2E9E5B] font-medium inline-flex items-center gap-1.5 lao-prose">
+                      <CheckCircle className="w-4 h-4 shrink-0" />
+                      {quickLeaveNotice}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateHr('requests')}
+                      className="text-xs font-semibold text-[#0F7C80] hover:underline whitespace-nowrap"
+                    >
+                      {t(lang, 'viewMyRequestsBtn')}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Submit Leave Request Form */}
+              <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-[#0B2A4A] lao-prose">
+                    {t(lang, 'requestLeaveButton')}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => openLeaveModal(leaveFormCategory)}
+                    className="text-xs font-semibold text-[#0F7C80] hover:underline whitespace-nowrap"
+                  >
+                    {t(lang, 'leaveModalTitle')}
+                  </button>
+                </div>
+
+                <form onSubmit={handleLeaveSubmit} className="space-y-3">
+                  <LeaveTypeDropdown
+                    id="inline-leave-type-dropdown"
+                    lang={lang}
+                    value={leaveFormCategory}
+                    items={
+                      leaveSummary?.items ?? [
+                        { type: 'ANNUAL', remainingDays: 12, entitledDays: 15, usedDays: 3, pendingDays: 0, carryOverDays: 0 },
+                        { type: 'SICK', remainingDays: 28, entitledDays: 30, usedDays: 2, pendingDays: 0, carryOverDays: 0 },
+                        { type: 'PERSONAL', remainingDays: 2, entitledDays: 3, usedDays: 1, pendingDays: 0, carryOverDays: 0 },
+                      ]
+                    }
+                    onChange={setLeaveFormCategory}
+                    onLeaveTypeAdded={refreshLeaveBalances}
+                  />
+                  <textarea
+                    rows={3}
+                    value={leaveReason}
+                    onChange={(e) => setLeaveReason(e.target.value)}
+                    placeholder={t(lang, 'leaveReasonPlaceholder')}
+                    className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm lao-prose"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full min-h-[44px] px-5 py-2.5 rounded-lg bg-[#0F7C80] text-white text-sm font-semibold hover:bg-[#0c6569] transition-colors"
+                  >
+                    {t(lang, 'requestLeaveButton')}
+                  </button>
+                  {leaveSubmitted && (
+                    <p className="text-sm text-[#2E9E5B] inline-flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4" />
+                      <span>{t(lang, 'savedIndicator')}</span>
+                    </p>
+                  )}
+                </form>
+              </div>
+            </div>
+          )}
+
+          {leaveSubTab === 'policy' && (
+            <div className="space-y-4">
+              {/* Live HR Settings Carry-Over Summary & Policy Filter Toolbar */}
+              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+                {carryOverRules && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-[#0B2A4A] lao-prose">
+                        {t(lang, 'leaveLiveCarryOverSummary')}
+                      </p>
+                      <p className="text-slate-600 lao-prose tabular-nums">
+                        {carryOverRules.enabled ? (
+                          <>
+                            {t(lang, 'enabledLabel')} · {t(lang, 'maxCarryOverDaysLabel')}:{' '}
+                            <strong className="text-[#0F7C80]">
+                              {carryOverRules.maxCarryOverDays} {t(lang, 'daysUnit')}
+                            </strong>{' '}
+                            · {t(lang, 'carryOverExpiryLabel')}:{' '}
+                            <strong className="text-[#0B2A4A]">
+                              {formatDateDDMMYYYY(carryOverRules.expiryCutoffDate, useBE)}
+                            </strong>
+                          </>
+                        ) : (
+                          t(lang, 'disabledLabel')
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openLeaveModal('ANNUAL')}
+                      className="min-h-[40px] px-3.5 py-1.5 rounded-md bg-[#0F7C80] text-white font-semibold hover:bg-[#0c6569] inline-flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'leaveApplyFromPolicyBtn')}</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="relative flex-1 max-w-md">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={policySearch}
+                      onChange={(e) => setPolicySearch(e.target.value)}
+                      placeholder={t(lang, 'hrPolicySearchPlaceholder')}
+                      className="w-full border border-slate-300 rounded-md pl-9 pr-3 py-1.5 text-sm"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setPolicyViewMode('reader')}
+                        className={`px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                          policyViewMode === 'reader'
+                            ? 'bg-white text-[#0B2A4A] shadow-xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <BookOpenCheck className="w-3.5 h-3.5" />
+                        <span>{t(lang, 'viewerTabPolicyReader')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPolicyViewMode('quiz')}
+                        className={`px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                          policyViewMode === 'quiz'
+                            ? 'bg-[#0F7C80] text-white shadow-xs font-semibold'
+                            : 'text-slate-700 hover:text-slate-900'
+                        }`}
+                      >
+                        <Award className="w-3.5 h-3.5" />
+                        <span>{t(lang, 'viewerTabPolicyQuiz')}</span>
+                      </button>
+                    </div>
+
+                    {policyDocs.length > 1 && policyViewMode === 'reader' && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-slate-500">{t(lang, 'leavePolicyDocCount')}:</span>
+                        {policyDocs.map((pol) => {
+                          const active = pol.id === (selectedPolicyId ?? policyDocs[0]?.id);
+                          return (
+                            <button
+                              key={pol.id}
+                              type="button"
+                              onClick={() => setSelectedPolicyId(pol.id)}
+                              className={`px-2.5 py-1.5 rounded-md border font-medium transition-colors ${
+                                active
+                                  ? 'border-[#0F7C80] bg-[#0F7C80]/10 text-[#0F7C80]'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              {pol.policyCode || pol.documentNumber || pol.title}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {policyViewMode === 'quiz' ? (
+                <LeavePolicyQuiz lang={lang} onBackToPolicy={() => setPolicyViewMode('reader')} />
+              ) : policyLoading ? (
+                <LoadingState lang={lang} />
+              ) : policyDocs.length === 0 ? (
+                <EmptyState lang={lang} />
+              ) : (
+                <div className="space-y-4">
+                  <HrPolicyReaderCard
+                    doc={
+                      policyDocs.find((p) => p.id === selectedPolicyId) ?? policyDocs[0]
+                    }
+                    signers={policySigners}
+                    lang={lang}
+                    useBE={useBE}
+                    searchQuery={policySearch}
+                  />
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <h3 className="text-sm sm:text-base font-bold text-[#0B2A4A] lao-prose flex items-center gap-2">
+                        <Award className="w-4 h-4 text-[#0F7C80] shrink-0" />
+                        <span>{t(lang, 'quizStartFromPolicyTitle')}</span>
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-600 lao-prose">
+                        {t(lang, 'quizStartFromPolicyDesc')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyViewMode('quiz')}
+                      className="min-h-[42px] px-4 py-2 text-xs font-semibold rounded-md bg-[#0F7C80] text-white hover:bg-[#0c6569] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <Award className="w-4 h-4" />
+                      <span>{t(lang, 'quizStartBtn')}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -793,6 +1284,7 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
         leaveSummary={leaveSummary}
         onClose={() => setLeaveModalOpen(false)}
         onSubmitted={handleQuickModalSubmitted}
+        onLeaveTypesUpdated={refreshLeaveBalances}
       />
     </div>
   );

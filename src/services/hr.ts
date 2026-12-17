@@ -1,17 +1,25 @@
 import { calculatePayslip } from '../engine/payroll';
 import { listLunarHolidays, saveLunarHolidays } from './documents';
+import { checkDateWarnings } from '../utils/format';
 import {
   AdminAuditEntry,
   ApprovalRequest,
   ApprovalStatus,
   AttendanceLogEntry,
+  BranchOffice,
   CalculatedPayslip,
+  DepartmentLeaveUtilization,
   Employee,
   EmployeeLeaveBalanceSummary,
   EmployeeStatus,
   LeaveCarryOverRules,
   LeaveCategory,
+  LeaveIconKey,
+  LeaveOverlapWarning,
+  LeaveTypeDefinition,
+  LeaveUtilizationAnalytics,
   LunarHoliday,
+  MonthlyAbsencePeriod,
   OrgChartNode,
   OrgNodeRoleLevel,
   PayrollAuditEntry,
@@ -20,8 +28,78 @@ import {
   PayrollRunStatus,
   ReportDefinition,
   RequestType,
+  TeamLeaveCalendarEntry,
   UserRole,
 } from '../types';
+
+export const OFFICE_BRANCHES: BranchOffice[] = [
+  {
+    code: 'VTE_HQ',
+    nameLo: 'ສຳນັກງານໃຫຍ່ວຽງຈັນ',
+    nameEn: 'Vientiane Head Office',
+    provinceLo: 'ນະຄອນຫຼວງວຽງຈັນ',
+    provinceEn: 'Vientiane Capital',
+    lat: 17.9757,
+    lng: 102.6331,
+    radiusMeters: 150,
+  },
+  {
+    code: 'HONGSA_FAB',
+    nameLo: 'ສຳນັກງານທຸລະກິດຂີ້ເທົ່າລອຍຫົງສາ ແຂວງໄຊຍະບູລີ',
+    nameEn: 'Hongsa Fly Ash Business Office, Xayaboury',
+    provinceLo: 'ແຂວງໄຊຍະບູລີ',
+    provinceEn: 'Xayaboury Province',
+    lat: 19.7025,
+    lng: 101.3417,
+    radiusMeters: 200,
+  },
+];
+
+const BRANCH_VTE = OFFICE_BRANCHES[0];
+const BRANCH_HONGSA = OFFICE_BRANCHES[1];
+
+export const ORGANIZATION_DEPARTMENTS = [
+  {
+    code: 'FAB',
+    nameLo: 'ພະແນກທຸລະກິດຂີ້ເທົ່າລອຍ',
+    nameEn: 'Fly Ash Business Dept.',
+    deputyId: 'emp-2',
+    deputyTitleLo: 'ຮອງຜູ້ອຳນວຍການ ທ່ານທີ 1 (ຜູ້ຊີ້ນຳ)',
+    deputyTitleEn: 'Deputy Director 1 (Supervisor)',
+  },
+  {
+    code: 'FIN',
+    nameLo: 'ພະແນກບໍລິຫານບັນຊີ ແລະ ການເງິນ',
+    nameEn: 'Admin, Accounting & Finance Dept.',
+    deputyId: 'emp-2',
+    deputyTitleLo: 'ຮອງຜູ້ອຳນວຍການ ທ່ານທີ 1 (ຜູ້ຊີ້ນຳ)',
+    deputyTitleEn: 'Deputy Director 1 (Supervisor)',
+  },
+  {
+    code: 'PLN',
+    nameLo: 'ພະແນກທຸລະກິດແຜນການ',
+    nameEn: 'Planning & Business Dept.',
+    deputyId: 'emp-13',
+    deputyTitleLo: 'ຮອງຜູ້ອຳນວຍການ ທ່ານທີ 2 (ຜູ້ຊີ້ນຳ)',
+    deputyTitleEn: 'Deputy Director 2 (Supervisor)',
+  },
+  {
+    code: 'DEV',
+    nameLo: 'ພະແນກພັດທະນາໂຄງການ',
+    nameEn: 'Project Development Dept.',
+    deputyId: 'emp-14',
+    deputyTitleLo: 'ຮອງຜູ້ອຳນວຍການ ທ່ານທີ 3 (ຜູ້ຊີ້ນຳ)',
+    deputyTitleEn: 'Deputy Director 3 (Supervisor)',
+  },
+  {
+    code: 'AUD',
+    nameLo: 'ພະແນກກວດສອບພາຍໃນ',
+    nameEn: 'Internal Audit Dept.',
+    deputyId: 'emp-14',
+    deputyTitleLo: 'ຮອງຜູ້ອຳນວຍການ ທ່ານທີ 3 (ຜູ້ຊີ້ນຳ)',
+    deputyTitleEn: 'Deputy Director 3 (Supervisor)',
+  },
+];
 
 export const ROLE_USER_PROFILE: Record<
   UserRole,
@@ -65,11 +143,14 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0001',
     nameLo: 'ທ້າວ ສົມຊາຍ ຕົວຢ່າງ',
     nameEn: 'Mr. Somxay Sample',
-    departmentLo: 'ພະແນກຊັບພະຍາກອນມະນຸດ',
-    departmentEn: 'Human Resources',
-    departmentCode: 'HR',
-    positionLo: 'ວິຊາການ HR',
-    positionEn: 'HR Specialist',
+    departmentLo: 'ພະແນກບໍລິຫານບັນຊີ ແລະ ການເງິນ',
+    departmentEn: 'Admin, Accounting & Finance Dept.',
+    departmentCode: 'FIN',
+    positionLo: 'ວິຊາການບໍລິຫານ-ບຸກຄະລາກອນ',
+    positionEn: 'Admin & HR Specialist',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
     status: EmployeeStatus.ACTIVE,
     nationalId: '01-2020-114582',
     hireDate: '2023-03-01',
@@ -97,11 +178,14 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0002',
     nameLo: 'ທ່ານ ນາງ ບຸນມີ ຕົວຢ່າງ',
     nameEn: 'Ms. Bounmy Sample',
-    departmentLo: 'ພະແນກປະຕິບັດການ',
-    departmentEn: 'Operations',
-    departmentCode: 'OPS',
-    positionLo: 'ຫົວໜ້າພະແນກປະຕິບັດການ',
-    positionEn: 'Operations Manager',
+    departmentLo: 'ຄະນະອຳນວຍການ',
+    departmentEn: 'Executive Leadership',
+    departmentCode: 'EXEC',
+    positionLo: 'ຮອງຜູ້ອຳນວຍການ ທ່ານທີ 1 (ຜູ້ຊີ້ນຳ)',
+    positionEn: 'Deputy Director 1 (Supervisor)',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
     status: EmployeeStatus.ACTIVE,
     nationalId: '01-2018-994310',
     hireDate: '2021-01-15',
@@ -126,16 +210,19 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0003',
     nameLo: 'ທ່ານ ນາງ ຄຳຫຼ້າ ຕົວຢ່າງ',
     nameEn: 'Ms. Khamla Sample',
-    departmentLo: 'ພະແນກຊັບພະຍາກອນມະນຸດ',
-    departmentEn: 'Human Resources',
-    departmentCode: 'HR',
-    positionLo: 'ເຈົ້າໜ້າທີ່ HR ອາວຸໂສ',
-    positionEn: 'Senior HR Officer',
+    departmentLo: 'ພະແນກບໍລິຫານບັນຊີ ແລະ ການເງິນ',
+    departmentEn: 'Admin, Accounting & Finance Dept.',
+    departmentCode: 'FIN',
+    positionLo: 'ຫົວໜ້າໜ່ວຍງານບໍລິຫານ-ບຸກຄະລາກອນ',
+    positionEn: 'Admin & HR Unit Lead',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
     status: EmployeeStatus.ACTIVE,
     nationalId: '01-2019-331204',
     hireDate: '2022-05-10',
     contractEndDate: '2027-05-10',
-    managerId: 'emp-2',
+    managerId: 'emp-5',
     email: 'khamla.sample@savanhr.example',
     phone: '+856 20 5550 1003',
     bankAccount: 'LDB-020-01-443120',
@@ -156,11 +243,14 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0004',
     nameLo: 'ທ້າວ ວິໄລ ຕົວຢ່າງ',
     nameEn: 'Mr. Vilay Sample',
-    departmentLo: 'ພະແນກການເງິນ ແລະ ບັນຊີ',
-    departmentEn: 'Finance & Accounting',
+    departmentLo: 'ພະແນກບໍລິຫານບັນຊີ ແລະ ການເງິນ',
+    departmentEn: 'Admin, Accounting & Finance Dept.',
     departmentCode: 'FIN',
     positionLo: 'ເຈົ້າໜ້າທີ່ເງິນເດືອນ',
     positionEn: 'Payroll Officer',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
     status: EmployeeStatus.ACTIVE,
     nationalId: '01-2021-771290',
     hireDate: '2023-08-01',
@@ -182,15 +272,19 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0005',
     nameLo: 'ທ່ານ ນາງ ແສງເດືອນ ຕົວຢ່າງ',
     nameEn: 'Ms. Sengduean Sample',
-    departmentLo: 'ພະແນກການເງິນ ແລະ ບັນຊີ',
-    departmentEn: 'Finance & Accounting',
+    departmentLo: 'ພະແນກບໍລິຫານບັນຊີ ແລະ ການເງິນ',
+    departmentEn: 'Admin, Accounting & Finance Dept.',
     departmentCode: 'FIN',
-    positionLo: 'ຜູ້ຈັດການຝ່າຍການເງິນ',
-    positionEn: 'Finance Manager',
+    positionLo: 'ຫົວໜ້າພະແນກບໍລິຫານບັນຊີ ແລະ ການເງິນ',
+    positionEn: 'Head of Admin, Accounting & Finance',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
     status: EmployeeStatus.ACTIVE,
     nationalId: '01-2017-554001',
     hireDate: '2020-04-01',
     contractEndDate: '2027-04-01',
+    managerId: 'emp-2',
     email: 'sengduean.sample@savanhr.example',
     phone: '+856 20 5550 1005',
     bankAccount: 'BCEL-010-12-001105',
@@ -207,16 +301,19 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0006',
     nameLo: 'ທ່ານ ອານຸສອນ ຕົວຢ່າງ',
     nameEn: 'Mr. Anousone Sample',
-    departmentLo: 'ພະແນກໄອທີ',
-    departmentEn: 'Information Technology',
-    departmentCode: 'IT',
-    positionLo: 'ຜູ້ດູແລລະບົບ',
-    positionEn: 'System Administrator',
+    departmentLo: 'ພະແນກພັດທະນາໂຄງການ',
+    departmentEn: 'Project Development Dept.',
+    departmentCode: 'DEV',
+    positionLo: 'ຫົວໜ້າພະແນກພັດທະນາໂຄງການ',
+    positionEn: 'Head of Project Development',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
     status: EmployeeStatus.ACTIVE,
     nationalId: '01-2020-663218',
     hireDate: '2022-09-15',
     contractEndDate: '2027-09-15',
-    managerId: 'emp-2',
+    managerId: 'emp-14',
     email: 'anousone.sample@savanhr.example',
     phone: '+856 20 5550 1006',
     bankAccount: 'JDB-030-01-998121',
@@ -233,17 +330,20 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0007',
     nameLo: 'ນາງ ມະນີວັນ ຕົວຢ່າງ',
     nameEn: 'Ms. Manivanh Sample',
-    departmentLo: 'ພະແນກປະຕິບັດການ',
-    departmentEn: 'Operations',
-    departmentCode: 'OPS',
-    positionLo: 'ພະນັກງານປະສານງານ',
-    positionEn: 'Operations Coordinator',
+    departmentLo: 'ພະແນກທຸລະກິດຂີ້ເທົ່າລອຍ',
+    departmentEn: 'Fly Ash Business Dept.',
+    departmentCode: 'FAB',
+    positionLo: 'ຜູ້ປະສານງານທຸລະກິດຂີ້ເທົ່າລອຍ',
+    positionEn: 'Fly Ash Business Coordinator',
+    branchCode: BRANCH_HONGSA.code,
+    branchLo: BRANCH_HONGSA.nameLo,
+    branchEn: BRANCH_HONGSA.nameEn,
     status: EmployeeStatus.PROBATION,
     nationalId: '01-2024-882144',
     hireDate: '2026-10-15',
     probationEndDate: '2027-01-12',
     contractEndDate: '2027-10-15',
-    managerId: 'emp-2',
+    managerId: 'emp-15',
     email: 'manivanh.sample@savanhr.example',
     phone: '+856 20 5550 1007',
     bankAccount: '', // Triggers MISSING_BANK_ACCOUNT exception in Payroll Run!
@@ -262,16 +362,19 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0008',
     nameLo: 'ທ້າວ ພອນໄຊ ຕົວຢ່າງ',
     nameEn: 'Mr. PhoneXay Sample',
-    departmentLo: 'ພະແນກປະຕິບັດການ',
-    departmentEn: 'Operations',
-    departmentCode: 'OPS',
-    positionLo: 'ວິຊາການພາກສະໜາມ',
-    positionEn: 'Field Technician',
+    departmentLo: 'ພະແນກທຸລະກິດຂີ້ເທົ່າລອຍ',
+    departmentEn: 'Fly Ash Business Dept.',
+    departmentCode: 'FAB',
+    positionLo: 'ວິຊາການພາກສະໜາມ (ຂີ້ເທົ່າລອຍ)',
+    positionEn: 'Fly Ash Field Technician',
+    branchCode: BRANCH_HONGSA.code,
+    branchLo: BRANCH_HONGSA.nameLo,
+    branchEn: BRANCH_HONGSA.nameEn,
     status: EmployeeStatus.ON_LEAVE,
     nationalId: '01-2022-449033',
     hireDate: '2024-02-01',
     contractEndDate: '2027-02-01',
-    managerId: 'emp-2',
+    managerId: 'emp-15',
     email: 'phonexay.sample@savanhr.example',
     phone: '+856 20 5550 1008',
     bankAccount: 'BCEL-010-12-007741',
@@ -288,11 +391,14 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0009',
     nameLo: 'ນາງ ດາລາວັນ ຕົວຢ່າງ',
     nameEn: 'Ms. Dalavanh Sample',
-    departmentLo: 'ພະແນກໄອທີ',
-    departmentEn: 'Information Technology',
-    departmentCode: 'IT',
-    positionLo: 'ນັກວິເຄາະລະບົບ',
-    positionEn: 'System Analyst',
+    departmentLo: 'ພະແນກພັດທະນາໂຄງການ',
+    departmentEn: 'Project Development Dept.',
+    departmentCode: 'DEV',
+    positionLo: 'ນັກວິເຄາະພັດທະນາໂຄງການ',
+    positionEn: 'Project Development Analyst',
+    branchCode: BRANCH_HONGSA.code,
+    branchLo: BRANCH_HONGSA.nameLo,
+    branchEn: BRANCH_HONGSA.nameEn,
     status: EmployeeStatus.ACTIVE,
     nationalId: '01-2021-512098',
     hireDate: '2024-06-01',
@@ -314,17 +420,20 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0010',
     nameLo: 'ທ້າວ ກິດຕິສັກ ຕົວຢ່າງ',
     nameEn: 'Mr. Kittisack Sample',
-    departmentLo: 'ພະແນກການຕະຫຼາດ',
-    departmentEn: 'Marketing',
-    departmentCode: 'MKT',
-    positionLo: 'ພະນັກງານການຕະຫຼາດ',
-    positionEn: 'Marketing Executive',
+    departmentLo: 'ພະແນກທຸລະກິດແຜນການ',
+    departmentEn: 'Planning & Business Dept.',
+    departmentCode: 'PLN',
+    positionLo: 'ວິຊາການທຸລະກິດ ແລະ ແຜນການ',
+    positionEn: 'Planning & Business Officer',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
     status: EmployeeStatus.PROBATION,
     nationalId: '01-2025-190377',
     hireDate: '2026-11-01',
     probationEndDate: '2027-01-05',
     contractEndDate: '2027-11-01',
-    managerId: 'emp-2',
+    managerId: 'emp-16',
     email: 'kittisack.sample@savanhr.example',
     phone: '+856 20 5550 1010',
     bankAccount: 'LDB-020-01-772201',
@@ -341,11 +450,14 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0011',
     nameLo: 'ນາງ ສຸພາພອນ ຕົວຢ່າງ',
     nameEn: 'Ms. Souphaphone Sample',
-    departmentLo: 'ພະແນກການເງິນ ແລະ ບັນຊີ',
-    departmentEn: 'Finance & Accounting',
+    departmentLo: 'ພະແນກບໍລິຫານບັນຊີ ແລະ ການເງິນ',
+    departmentEn: 'Admin, Accounting & Finance Dept.',
     departmentCode: 'FIN',
-    positionLo: 'ພະນັກງານບັນຊີ',
-    positionEn: 'Accountant',
+    positionLo: 'ພະນັກງານບັນຊີສາຂາຫົງສາ',
+    positionEn: 'Hongsa Branch Accountant',
+    branchCode: BRANCH_HONGSA.code,
+    branchLo: BRANCH_HONGSA.nameLo,
+    branchEn: BRANCH_HONGSA.nameEn,
     status: EmployeeStatus.ACTIVE,
     nationalId: '01-2020-228451',
     hireDate: '2022-03-15',
@@ -367,11 +479,14 @@ let employeesStore: Employee[] = [
     staffId: 'SV-0012',
     nameLo: 'ທ້າວ ບຸນທະວີ ຕົວຢ່າງ',
     nameEn: 'Mr. Bounthavy Sample',
-    departmentLo: 'ພະແນກການຕະຫຼາດ',
-    departmentEn: 'Marketing',
-    departmentCode: 'MKT',
-    positionLo: 'ຜູ້ຊ່ວຍການຕະຫຼາດ',
-    positionEn: 'Marketing Assistant',
+    departmentLo: 'ພະແນກທຸລະກິດແຜນການ',
+    departmentEn: 'Planning & Business Dept.',
+    departmentCode: 'PLN',
+    positionLo: 'ຜູ້ຊ່ວຍວຽກແຜນການ',
+    positionEn: 'Planning Assistant',
+    branchCode: BRANCH_HONGSA.code,
+    branchLo: BRANCH_HONGSA.nameLo,
+    branchEn: BRANCH_HONGSA.nameEn,
     status: EmployeeStatus.TERMINATED,
     nationalId: '01-2023-610299',
     hireDate: '2024-01-10',
@@ -388,6 +503,178 @@ let employeesStore: Employee[] = [
     documents: [],
     history: [],
   },
+  {
+    id: 'emp-13',
+    staffId: 'SV-0013',
+    nameLo: 'ທ່ານ ວົງພະຈັນ ຕົວຢ່າງ',
+    nameEn: 'Mr. Vongphachanh Sample',
+    departmentLo: 'ຄະນະອຳນວຍການ',
+    departmentEn: 'Executive Leadership',
+    departmentCode: 'EXEC',
+    positionLo: 'ຮອງຜູ້ອຳນວຍການ ທ່ານທີ 2 (ຜູ້ຊີ້ນຳ)',
+    positionEn: 'Deputy Director 2 (Supervisor)',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
+    status: EmployeeStatus.ACTIVE,
+    nationalId: '01-2017-410288',
+    hireDate: '2020-02-01',
+    contractEndDate: '2028-02-01',
+    email: 'vongphachanh.sample@savanhr.example',
+    phone: '+856 20 5550 1013',
+    bankAccount: 'BCEL-010-12-001301',
+    bankName: 'BCEL',
+    baseSalary: 11_500_000,
+    allowance: 1_000_000,
+    overtime: 0,
+    loanRepayment: 0,
+    documents: [],
+    history: [],
+  },
+  {
+    id: 'emp-14',
+    staffId: 'SV-0014',
+    nameLo: 'ທ່ານ ນາງ ແສງດາວ ຕົວຢ່າງ',
+    nameEn: 'Ms. Sengdao Sample',
+    departmentLo: 'ຄະນະອຳນວຍການ',
+    departmentEn: 'Executive Leadership',
+    departmentCode: 'EXEC',
+    positionLo: 'ຮອງຜູ້ອຳນວຍການ ທ່ານທີ 3 (ຜູ້ຊີ້ນຳ)',
+    positionEn: 'Deputy Director 3 (Supervisor)',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
+    status: EmployeeStatus.ACTIVE,
+    nationalId: '01-2018-520199',
+    hireDate: '2021-06-01',
+    contractEndDate: '2028-06-01',
+    email: 'sengdao.sample@savanhr.example',
+    phone: '+856 20 5550 1014',
+    bankAccount: 'BCEL-010-12-001402',
+    bankName: 'BCEL',
+    baseSalary: 11_500_000,
+    allowance: 1_000_000,
+    overtime: 0,
+    loanRepayment: 0,
+    documents: [],
+    history: [],
+  },
+  {
+    id: 'emp-15',
+    staffId: 'SV-0015',
+    nameLo: 'ທ່ານ ຄຳພັນ ຕົວຢ່າງ',
+    nameEn: 'Mr. Khamphanh Sample',
+    departmentLo: 'ພະແນກທຸລະກິດຂີ້ເທົ່າລອຍ',
+    departmentEn: 'Fly Ash Business Dept.',
+    departmentCode: 'FAB',
+    positionLo: 'ຫົວໜ້າພະແນກທຸລະກິດຂີ້ເທົ່າລອຍ',
+    positionEn: 'Head of Fly Ash Business',
+    branchCode: BRANCH_HONGSA.code,
+    branchLo: BRANCH_HONGSA.nameLo,
+    branchEn: BRANCH_HONGSA.nameEn,
+    status: EmployeeStatus.ACTIVE,
+    nationalId: '01-2019-773311',
+    hireDate: '2021-09-01',
+    contractEndDate: '2027-09-01',
+    managerId: 'emp-2',
+    email: 'khamphanh.sample@savanhr.example',
+    phone: '+856 20 5550 1015',
+    bankAccount: 'BCEL-010-12-001503',
+    bankName: 'BCEL',
+    baseSalary: 8_800_000,
+    allowance: 1_000_000,
+    overtime: 0,
+    loanRepayment: 0,
+    documents: [],
+    history: [],
+  },
+  {
+    id: 'emp-16',
+    staffId: 'SV-0016',
+    nameLo: 'ທ່ານ ນາງ ບຸນສູ່ ຕົວຢ່າງ',
+    nameEn: 'Ms. Bounsou Sample',
+    departmentLo: 'ພະແນກທຸລະກິດແຜນການ',
+    departmentEn: 'Planning & Business Dept.',
+    departmentCode: 'PLN',
+    positionLo: 'ຫົວໜ້າພະແນກທຸລະກິດແຜນການ',
+    positionEn: 'Head of Planning & Business',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
+    status: EmployeeStatus.ACTIVE,
+    nationalId: '01-2019-662201',
+    hireDate: '2022-01-15',
+    contractEndDate: '2028-01-15',
+    managerId: 'emp-13',
+    email: 'bounsou.sample@savanhr.example',
+    phone: '+856 20 5550 1016',
+    bankAccount: 'LDB-020-01-662210',
+    bankName: 'LDB',
+    baseSalary: 8_500_000,
+    allowance: 900_000,
+    overtime: 0,
+    loanRepayment: 0,
+    documents: [],
+    history: [],
+  },
+  {
+    id: 'emp-17',
+    staffId: 'SV-0017',
+    nameLo: 'ທ່ານ ສົມພອນ ຕົວຢ່າງ',
+    nameEn: 'Mr. Somphone Sample',
+    departmentLo: 'ພະແນກກວດສອບພາຍໃນ',
+    departmentEn: 'Internal Audit Dept.',
+    departmentCode: 'AUD',
+    positionLo: 'ຫົວໜ້າພະແນກກວດສອບພາຍໃນ',
+    positionEn: 'Head of Internal Audit',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
+    status: EmployeeStatus.ACTIVE,
+    nationalId: '01-2018-334455',
+    hireDate: '2021-04-01',
+    contractEndDate: '2027-04-01',
+    managerId: 'emp-14',
+    email: 'somphone.sample@savanhr.example',
+    phone: '+856 20 5550 1017',
+    bankAccount: 'BCEL-010-12-001704',
+    bankName: 'BCEL',
+    baseSalary: 8_600_000,
+    allowance: 800_000,
+    overtime: 0,
+    loanRepayment: 0,
+    documents: [],
+    history: [],
+  },
+  {
+    id: 'emp-18',
+    staffId: 'SV-0018',
+    nameLo: 'ນາງ ນ້ອຍ ຕົວຢ່າງ',
+    nameEn: 'Ms. Noy Sample',
+    departmentLo: 'ພະແນກກວດສອບພາຍໃນ',
+    departmentEn: 'Internal Audit Dept.',
+    departmentCode: 'AUD',
+    positionLo: 'ພະນັກງານກວດສອບພາຍໃນ',
+    positionEn: 'Internal Auditor',
+    branchCode: BRANCH_HONGSA.code,
+    branchLo: BRANCH_HONGSA.nameLo,
+    branchEn: BRANCH_HONGSA.nameEn,
+    status: EmployeeStatus.ACTIVE,
+    nationalId: '01-2022-887766',
+    hireDate: '2023-11-01',
+    contractEndDate: '2027-11-01',
+    managerId: 'emp-17',
+    email: 'noy.sample@savanhr.example',
+    phone: '+856 20 5550 1018',
+    bankAccount: 'BCEL-010-12-001805',
+    bankName: 'BCEL',
+    baseSalary: 5_400_000,
+    allowance: 500_000,
+    overtime: 0,
+    loanRepayment: 0,
+    documents: [],
+    history: [],
+  },
 ];
 
 let approvalsStore: ApprovalRequest[] = [
@@ -396,6 +683,8 @@ let approvalsStore: ApprovalRequest[] = [
     type: RequestType.LEAVE,
     leaveCategory: 'ANNUAL',
     leaveDays: 2,
+    startDate: '2026-12-21',
+    endDate: '2026-12-22',
     requesterId: 'emp-1',
     requesterNameLo: 'ທ້າວ ສົມຊາຍ ຕົວຢ່າງ',
     requesterNameEn: 'Mr. Somxay Sample',
@@ -496,6 +785,275 @@ let approvalsStore: ApprovalRequest[] = [
         date: '2026-12-14 11:00',
         actorLo: 'ທ່ານ ນາງ ບຸນມີ ຕົວຢ່າງ',
         actorEn: 'Ms. Bounmy Sample',
+        statusLabelLo: 'ສົ່ງຄຳຮ້ອງ',
+        statusLabelEn: 'Submitted',
+      },
+    ],
+  },
+  {
+    id: 'req-5',
+    type: RequestType.LEAVE,
+    leaveCategory: 'SICK',
+    leaveDays: 5,
+    startDate: '2026-12-14',
+    endDate: '2026-12-18',
+    requesterId: 'emp-8',
+    requesterNameLo: 'ທ້າວ ພອນໄຊ ຕົວຢ່າງ',
+    requesterNameEn: 'Mr. PhoneXay Sample',
+    requesterRole: UserRole.EMPLOYEE,
+    submittedDate: '2026-12-13',
+    slaRemainingHours: 0,
+    currentApproverLo: 'ທ່ານ ຄຳພັນ ຕົວຢ່າງ',
+    currentApproverEn: 'Mr. Khamphanh Sample',
+    status: ApprovalStatus.APPROVED,
+    detailsLo: 'ລາປ່ວຍພັກຟື້ນ 5 ວັນ (14/12/2026 - 18/12/2026) ຕາມໃບຢັ້ງຢືນແພດ.',
+    detailsEn: 'Approved 5-day sick leave (14/12/2026 - 18/12/2026) with medical certificate.',
+    timeline: [
+      {
+        id: 'tl-6',
+        date: '2026-12-13 08:30',
+        actorLo: 'ທ້າວ ພອນໄຊ ຕົວຢ່າງ',
+        actorEn: 'Mr. PhoneXay Sample',
+        statusLabelLo: 'ສົ່ງຄຳຮ້ອງ',
+        statusLabelEn: 'Submitted',
+      },
+      {
+        id: 'tl-7',
+        date: '2026-12-13 11:15',
+        actorLo: 'ທ່ານ ຄຳພັນ ຕົວຢ່າງ',
+        actorEn: 'Mr. Khamphanh Sample',
+        statusLabelLo: 'ອະນຸມັດແລ້ວ',
+        statusLabelEn: 'Approved',
+      },
+    ],
+  },
+  {
+    id: 'req-6',
+    type: RequestType.LEAVE,
+    leaveCategory: 'PATERNITY',
+    leaveDays: 3,
+    startDate: '2026-12-17',
+    endDate: '2026-12-21',
+    requesterId: 'emp-7',
+    requesterNameLo: 'ນາງ ມະນີວັນ ຕົວຢ່າງ',
+    requesterNameEn: 'Ms. Manivanh Sample',
+    requesterRole: UserRole.EMPLOYEE,
+    submittedDate: '2026-12-16',
+    slaRemainingHours: 12,
+    currentApproverLo: 'ທ່ານ ຄຳພັນ ຕົວຢ່າງ',
+    currentApproverEn: 'Mr. Khamphanh Sample',
+    status: ApprovalStatus.PENDING,
+    detailsLo: 'ລາພັກດູແລຄອບຄົວເກີດລູກ (17/12/2026 - 21/12/2026) — ພະແນກທຸລະກິດຂີ້ເທົ່າລອຍ.',
+    detailsEn: 'Family childbirth care leave (17/12/2026 - 21/12/2026) — Fly Ash Business Dept.',
+    timeline: [
+      {
+        id: 'tl-8',
+        date: '2026-12-16 09:20',
+        actorLo: 'ນາງ ມະນີວັນ ຕົວຢ່າງ',
+        actorEn: 'Ms. Manivanh Sample',
+        statusLabelLo: 'ສົ່ງຄຳຮ້ອງ',
+        statusLabelEn: 'Submitted',
+      },
+    ],
+  },
+  {
+    id: 'req-7',
+    type: RequestType.LEAVE,
+    leaveCategory: 'ANNUAL',
+    leaveDays: 3,
+    startDate: '2026-12-21',
+    endDate: '2026-12-23',
+    requesterId: 'emp-11',
+    requesterNameLo: 'ນາງ ສຸພາພອນ ຕົວຢ່າງ',
+    requesterNameEn: 'Ms. Souphaphone Sample',
+    requesterRole: UserRole.EMPLOYEE,
+    submittedDate: '2026-12-10',
+    slaRemainingHours: 0,
+    currentApproverLo: 'ທ່ານ ນາງ ແສງເດືອນ ຕົວຢ່າງ',
+    currentApproverEn: 'Ms. Sengduean Sample',
+    status: ApprovalStatus.APPROVED,
+    detailsLo: 'ລາພັກປະຈຳປີ 3 ວັນ (21/12/2026 - 23/12/2026) ສຳລັບພະນັກງານບັນຊີສາຂາຫົງສາ.',
+    detailsEn: 'Approved 3-day annual leave (21/12/2026 - 23/12/2026) for Hongsa branch accountant.',
+    timeline: [
+      {
+        id: 'tl-9',
+        date: '2026-12-10 10:00',
+        actorLo: 'ທ່ານ ນາງ ແສງເດືອນ ຕົວຢ່າງ',
+        actorEn: 'Ms. Sengduean Sample',
+        statusLabelLo: 'ອະນຸມັດແລ້ວ',
+        statusLabelEn: 'Approved',
+      },
+    ],
+  },
+  {
+    id: 'req-8',
+    type: RequestType.LEAVE,
+    leaveCategory: 'PERSONAL',
+    leaveDays: 2,
+    startDate: '2026-12-22',
+    endDate: '2026-12-23',
+    requesterId: 'emp-4',
+    requesterNameLo: 'ທ້າວ ວິໄລ ຕົວຢ່າງ',
+    requesterNameEn: 'Mr. Vilay Sample',
+    requesterRole: UserRole.PAYROLL_OFFICER,
+    submittedDate: '2026-12-12',
+    slaRemainingHours: 0,
+    currentApproverLo: 'ທ່ານ ນາງ ແສງເດືອນ ຕົວຢ່າງ',
+    currentApproverEn: 'Ms. Sengduean Sample',
+    status: ApprovalStatus.APPROVED,
+    detailsLo: 'ລາກິດສ່ວນຕົວ 2 ວັນ (22/12/2026 - 23/12/2026) ຕາມມາດຕາ 58.',
+    detailsEn: 'Approved 2-day personal leave (22/12/2026 - 23/12/2026) under Art. 58.',
+    timeline: [
+      {
+        id: 'tl-10',
+        date: '2026-12-12 15:10',
+        actorLo: 'ທ່ານ ນາງ ແສງເດືອນ ຕົວຢ່າງ',
+        actorEn: 'Ms. Sengduean Sample',
+        statusLabelLo: 'ອະນຸມັດແລ້ວ',
+        statusLabelEn: 'Approved',
+      },
+    ],
+  },
+  {
+    id: 'req-9',
+    type: RequestType.LEAVE,
+    leaveCategory: 'MARRIAGE',
+    leaveDays: 3,
+    startDate: '2026-12-24',
+    endDate: '2026-12-28',
+    requesterId: 'emp-18',
+    requesterNameLo: 'ນາງ ນ້ອຍ ຕົວຢ່າງ',
+    requesterNameEn: 'Ms. Noy Sample',
+    requesterRole: UserRole.EMPLOYEE,
+    submittedDate: '2026-12-08',
+    slaRemainingHours: 0,
+    currentApproverLo: 'ທ່ານ ສົມພອນ ຕົວຢ່າງ',
+    currentApproverEn: 'Mr. Somphone Sample',
+    status: ApprovalStatus.APPROVED,
+    detailsLo: 'ລາພັກແຕ່ງງານ 3 ວັນເຮັດວຽກ (24/12/2026 - 28/12/2026) ຕາມມາດຕາ 58.',
+    detailsEn: 'Approved 3-day marriage leave (24/12/2026 - 28/12/2026) under Art. 58.',
+    timeline: [
+      {
+        id: 'tl-11',
+        date: '2026-12-08 11:00',
+        actorLo: 'ທ່ານ ສົມພອນ ຕົວຢ່າງ',
+        actorEn: 'Mr. Somphone Sample',
+        statusLabelLo: 'ອະນຸມັດແລ້ວ',
+        statusLabelEn: 'Approved',
+      },
+    ],
+  },
+  {
+    id: 'req-10',
+    type: RequestType.LEAVE,
+    leaveCategory: 'ANNUAL',
+    leaveDays: 3,
+    startDate: '2026-12-28',
+    endDate: '2026-12-30',
+    requesterId: 'emp-9',
+    requesterNameLo: 'ນາງ ດາລາວັນ ຕົວຢ່າງ',
+    requesterNameEn: 'Ms. Dalavanh Sample',
+    requesterRole: UserRole.EMPLOYEE,
+    submittedDate: '2026-12-11',
+    slaRemainingHours: 0,
+    currentApproverLo: 'ທ່ານ ອານຸສອນ ຕົວຢ່າງ',
+    currentApproverEn: 'Mr. Anousone Sample',
+    status: ApprovalStatus.APPROVED,
+    detailsLo: 'ລາພັກປະຈຳປີທ້າຍປີ (28/12/2026 - 30/12/2026).',
+    detailsEn: 'Approved year-end annual leave (28/12/2026 - 30/12/2026).',
+    timeline: [
+      {
+        id: 'tl-12',
+        date: '2026-12-11 09:45',
+        actorLo: 'ທ່ານ ອານຸສອນ ຕົວຢ່າງ',
+        actorEn: 'Mr. Anousone Sample',
+        statusLabelLo: 'ອະນຸມັດແລ້ວ',
+        statusLabelEn: 'Approved',
+      },
+    ],
+  },
+  {
+    id: 'req-11',
+    type: RequestType.LEAVE,
+    leaveCategory: 'ANNUAL',
+    leaveDays: 3,
+    startDate: '2026-12-29',
+    endDate: '2026-12-31',
+    requesterId: 'emp-6',
+    requesterNameLo: 'ທ່ານ ອານຸສອນ ຕົວຢ່າງ',
+    requesterNameEn: 'Mr. Anousone Sample',
+    requesterRole: UserRole.ADMIN,
+    submittedDate: '2026-12-14',
+    slaRemainingHours: 0,
+    currentApproverLo: 'ທ່ານ ນາງ ແສງດາວ ຕົວຢ່າງ',
+    currentApproverEn: 'Ms. Sengdao Sample',
+    status: ApprovalStatus.APPROVED,
+    detailsLo: 'ລາພັກປະຈຳປີ 3 ວັນ (29/12/2026 - 31/12/2026) — ພະແນກພັດທະນາໂຄງການ.',
+    detailsEn: 'Approved 3-day annual leave (29/12/2026 - 31/12/2026) — Project Development Dept.',
+    timeline: [
+      {
+        id: 'tl-13',
+        date: '2026-12-14 14:20',
+        actorLo: 'ທ່ານ ນາງ ແສງດາວ ຕົວຢ່າງ',
+        actorEn: 'Ms. Sengdao Sample',
+        statusLabelLo: 'ອະນຸມັດແລ້ວ',
+        statusLabelEn: 'Approved',
+      },
+    ],
+  },
+  {
+    id: 'req-12',
+    type: RequestType.LEAVE,
+    leaveCategory: 'ANNUAL',
+    leaveDays: 3,
+    startDate: '2027-01-05',
+    endDate: '2027-01-07',
+    requesterId: 'emp-16',
+    requesterNameLo: 'ທ່ານ ນາງ ບຸນສູ່ ຕົວຢ່າງ',
+    requesterNameEn: 'Ms. Bounsou Sample',
+    requesterRole: UserRole.EMPLOYEE,
+    submittedDate: '2026-12-15',
+    slaRemainingHours: 0,
+    currentApproverLo: 'ທ່ານ ວົງພະຈັນ ຕົວຢ່າງ',
+    currentApproverEn: 'Mr. Vongphachanh Sample',
+    status: ApprovalStatus.APPROVED,
+    detailsLo: 'ລາພັກປະຈຳປີຕົ້ນປີ 2027 (05/01/2027 - 07/01/2027).',
+    detailsEn: 'Approved early-2027 annual leave (05/01/2027 - 07/01/2027).',
+    timeline: [
+      {
+        id: 'tl-14',
+        date: '2026-12-15 16:00',
+        actorLo: 'ທ່ານ ວົງພະຈັນ ຕົວຢ່າງ',
+        actorEn: 'Mr. Vongphachanh Sample',
+        statusLabelLo: 'ອະນຸມັດແລ້ວ',
+        statusLabelEn: 'Approved',
+      },
+    ],
+  },
+  {
+    id: 'req-13',
+    type: RequestType.LEAVE,
+    leaveCategory: 'ORDINATION',
+    leaveDays: 3,
+    startDate: '2027-01-04',
+    endDate: '2027-01-06',
+    requesterId: 'emp-10',
+    requesterNameLo: 'ທ້າວ ກິດຕິສັກ ຕົວຢ່າງ',
+    requesterNameEn: 'Mr. Kittisack Sample',
+    requesterRole: UserRole.EMPLOYEE,
+    submittedDate: '2026-12-16',
+    slaRemainingHours: 15,
+    currentApproverLo: 'ທ່ານ ນາງ ບຸນສູ່ ຕົວຢ່າງ',
+    currentApproverEn: 'Ms. Bounsou Sample',
+    status: ApprovalStatus.PENDING,
+    detailsLo: 'ຂໍລາພັກບວດສັ້ນ (04/01/2027 - 06/01/2027) — ພະແນກທຸລະກິດແຜນການ.',
+    detailsEn: 'Ordination leave request (04/01/2027 - 06/01/2027) — Planning & Business Dept.',
+    timeline: [
+      {
+        id: 'tl-15',
+        date: '2026-12-16 10:15',
+        actorLo: 'ທ້າວ ກິດຕິສັກ ຕົວຢ່າງ',
+        actorEn: 'Mr. Kittisack Sample',
         statusLabelLo: 'ສົ່ງຄຳຮ້ອງ',
         statusLabelEn: 'Submitted',
       },
@@ -717,13 +1275,16 @@ export async function getOrgChartTree(
     id: 'org-executive',
     employeeId: null,
     staffId: 'EXEC-00',
-    nameLo: 'ຄະນະອຳນວຍການ (ຜູ້ອຳນວຍການໃຫຍ່)',
-    nameEn: 'Executive Board (Managing Director)',
+    nameLo: 'ຜູ້ອຳນວຍການ',
+    nameEn: 'Director',
     departmentCode: 'EXEC',
-    departmentLo: 'ຄະນະບໍລິຫານ',
-    departmentEn: 'Executive Leadership',
-    positionLo: 'ຜູ້ອຳນວຍການໃຫຍ່',
-    positionEn: 'Managing Director',
+    departmentLo: 'ລັດວິສາຫະກິດຖືຮຸ້ນລາວ',
+    departmentEn: 'Lao Holding State Enterprise (LHSE)',
+    positionLo: 'ຜູ້ອຳນວຍການ (ລັດວິສາຫະກິດຖືຮຸ້ນລາວ)',
+    positionEn: 'Director (Lao Holding State Enterprise)',
+    branchCode: BRANCH_VTE.code,
+    branchLo: BRANCH_VTE.nameLo,
+    branchEn: BRANCH_VTE.nameEn,
     status: EmployeeStatus.ACTIVE,
     parentId: null,
     roleLevel: 'EXECUTIVE',
@@ -753,6 +1314,9 @@ export async function getOrgChartTree(
       departmentEn: emp.departmentEn,
       positionLo: emp.positionLo,
       positionEn: emp.positionEn,
+      branchCode: emp.branchCode,
+      branchLo: emp.branchLo,
+      branchEn: emp.branchEn,
       status: emp.status,
       hireDate: emp.hireDate,
       email: emp.email,
@@ -791,7 +1355,7 @@ export async function getOrgChartTree(
 
     if (node.id === 'org-executive') {
       node.roleLevel = 'EXECUTIVE';
-    } else if (node.id === 'emp-2' || node.id === 'emp-5') {
+    } else if (node.id === 'emp-2' || node.id === 'emp-13' || node.id === 'emp-14') {
       node.roleLevel = 'MANAGER';
     } else if (node.directReportsCount > 0) {
       node.roleLevel = 'SUPERVISOR';
@@ -935,6 +1499,8 @@ export async function createLeaveRequest(
     type: RequestType.LEAVE,
     leaveCategory: opts.leaveCategory ?? 'ANNUAL',
     leaveDays: opts.days ?? 1,
+    startDate: opts.startDate ?? '2026-12-21',
+    endDate: opts.endDate ?? opts.startDate ?? '2026-12-21',
     requesterId: targetEmpId,
     requesterNameLo,
     requesterNameEn,
@@ -1318,14 +1884,267 @@ let adminAuditLogStore: AdminAuditEntry[] = [
   },
 ];
 
+let leaveTypesStore: LeaveTypeDefinition[] = [
+  {
+    code: 'ANNUAL',
+    nameLo: 'ລາພັກປະຈຳປີ',
+    nameEn: 'Annual Leave',
+    defaultQuotaDays: 15,
+    paid: true,
+    iconKey: 'PALMTREE',
+    legalRefLo: 'ກົດໝາຍແຮງງານ ມາດຕາ 57',
+    legalRefEn: 'Labor Law Art. 57',
+    legalNoteLo: 'ເຮັດວຽກຄົບ 1 ປີ ໄດ້ພັກຢ່າງໜ້ອຍ 15 ວັນ/ປີ (ວຽກອັນຕະລາຍ 18 ວັນ) ໂດຍຮັບຄ່າຈ້າງປົກກະຕິ',
+    legalNoteEn: 'Min. 15 paid working days/year after 1 year of service (18 days for hazardous work)',
+    isStatutory: true,
+    isSystem: true,
+  },
+  {
+    code: 'SICK',
+    nameLo: 'ລາປ່ວຍ',
+    nameEn: 'Sick Leave',
+    defaultQuotaDays: 30,
+    paid: true,
+    iconKey: 'HEART_PULSE',
+    legalRefLo: 'ກົດໝາຍແຮງງານ ມາດຕາ 56',
+    legalRefEn: 'Labor Law Art. 56',
+    legalNoteLo: 'ພັກປ່ວຍໂດຍຮັບຄ່າຈ້າງສູງສຸດ 30 ວັນ/ປີ ພ້ອມໃບຢັ້ງຢືນຈາກແພດ (ພນງ ລາຍວັນຕ້ອງເຮັດວຽກ > 90 ວັນ)',
+    legalNoteEn: 'Up to 30 paid days/year with a certified medical certificate',
+    isStatutory: true,
+    isSystem: true,
+  },
+  {
+    code: 'PERSONAL',
+    nameLo: 'ລາກິດສ່ວນຕົວ',
+    nameEn: 'Personal Leave',
+    defaultQuotaDays: 3,
+    paid: true,
+    iconKey: 'BRIEFCASE',
+    legalRefLo: 'ກົດໝາຍແຮງງານ ມາດຕາ 58',
+    legalRefEn: 'Labor Law Art. 58',
+    legalNoteLo: 'ຢ່າງໜ້ອຍ 3 ວັນ ໂດຍຮັບຄ່າຈ້າງປົກກະຕິ ສຳລັບກິດຈຳເປັນ (ຄອບຄົວປ່ວຍໜັກ, ໄພພິບັດ ຫຼື ເຫດຈຳເປັນ)',
+    legalNoteEn: 'At least 3 paid days per eligible urgent family or personal emergency',
+    isStatutory: true,
+    isSystem: true,
+  },
+  {
+    code: 'MATERNITY',
+    nameLo: 'ລາພັກເກີດລູກ (ແມ່)',
+    nameEn: 'Maternity Leave',
+    defaultQuotaDays: 105,
+    paid: true,
+    iconKey: 'BABY',
+    legalRefLo: 'ກົດໝາຍແຮງງານ ມາດຕາ 98',
+    legalRefEn: 'Labor Law Art. 98',
+    legalNoteLo: 'ພັກກ່ອນ-ຫຼັງເກີດລູກ ຢ່າງໜ້ອຍ 105 ວັນ (ຫຼັງເກີດ ≥ 42 ວັນ; ເກີດລູກແຝດ 120 ວັນ) ໂດຍຮັບຄ່າຈ້າງ',
+    legalNoteEn: 'At least 105 paid days (min. 42 days post-natal; 120 days for multiple births)',
+    isStatutory: true,
+    isSystem: true,
+  },
+  {
+    code: 'PATERNITY',
+    nameLo: 'ລາພັກເບິ່ງເມຍເກີດລູກ',
+    nameEn: 'Paternity Leave',
+    defaultQuotaDays: 3,
+    paid: true,
+    iconKey: 'BABY',
+    legalRefLo: 'ກົດໝາຍແຮງງານ ມາດຕາ 58',
+    legalRefEn: 'Labor Law Art. 58',
+    legalNoteLo: 'ຢ່າງໜ້ອຍ 3 ວັນ ໂດຍຮັບຄ່າຈ້າງປົກກະຕິ ເມື່ອພັນລະຍາເກີດລູກ ຫຼື ຫຼຸລູກ',
+    legalNoteEn: 'At least 3 paid days when employee’s wife gives birth or suffers miscarriage',
+    isStatutory: true,
+  },
+  {
+    code: 'MARRIAGE',
+    nameLo: 'ລາພັກແຕ່ງງານ',
+    nameEn: 'Marriage Leave',
+    defaultQuotaDays: 3,
+    paid: true,
+    iconKey: 'HEART',
+    legalRefLo: 'ກົດໝາຍແຮງງານ ມາດຕາ 58',
+    legalRefEn: 'Labor Law Art. 58',
+    legalNoteLo: 'ຢ່າງໜ້ອຍ 3 ວັນ ໂດຍຮັບຄ່າຈ້າງປົກກະຕິ ສຳລັບການແຕ່ງງານຂອງພະນັກງານເອງ',
+    legalNoteEn: 'At least 3 paid days for the employee’s own marriage',
+    isStatutory: true,
+  },
+  {
+    code: 'BEREAVEMENT',
+    nameLo: 'ລາພັກໄວ້ທຸກ (ງານສົບຄອບຄົວ)',
+    nameEn: 'Bereavement Leave',
+    defaultQuotaDays: 3,
+    paid: true,
+    iconKey: 'HEART_PULSE',
+    legalRefLo: 'ກົດໝາຍແຮງງານ ມາດຕາ 58',
+    legalRefEn: 'Labor Law Art. 58',
+    legalNoteLo: 'ຢ່າງໜ້ອຍ 3 ວັນ ໂດຍຮັບຄ່າຈ້າງປົກກະຕິ ເມື່ອພໍ່, ແມ່, ຜົວ, ເມຍ ຫຼື ລູກເສຍຊີວິດ',
+    legalNoteEn: 'At least 3 paid days upon death of parent, spouse, or child',
+    isStatutory: true,
+  },
+  {
+    code: 'ORDINATION',
+    nameLo: 'ລາພັກບວດ',
+    nameEn: 'Ordination Leave',
+    defaultQuotaDays: 15,
+    paid: true,
+    iconKey: 'SPARKLES',
+    legalRefLo: 'ລະບຽບພາຍໃນ / ຮີດຄອງປະເພນີ',
+    legalRefEn: 'Internal Policy / Customary',
+    legalNoteLo: 'ສິດທິເພີ່ມເຕີມຕາມລະບຽບພາຍໃນອົງກອນ ແລະ ການຕົກລົງອະນຸມັດຈາກຫົວໜ້າ',
+    legalNoteEn: 'Company customary benefit approved per internal HR regulations',
+    isStatutory: false,
+  },
+  {
+    code: 'UNPAID',
+    nameLo: 'ລາພັກບໍ່ຮັບເງິນເດືອນ',
+    nameEn: 'Unpaid Leave',
+    defaultQuotaDays: 30,
+    paid: false,
+    iconKey: 'CALENDAR_OFF',
+    legalRefLo: 'ການຕົກລົງກັບຜູ້ໃຊ້ແຮງງານ',
+    legalRefEn: 'Employer Agreement',
+    legalNoteLo: 'ພັກເກີນໂຄຕ້າ ຫຼື ກໍລະນີພິເສດ ໂດຍບໍ່ຮັບເງິນເດືອນ ຕາມການເຫັນດີຂອງຜູ້ໃຊ້ແຮງງານ',
+    legalNoteEn: 'Unpaid leave subject to mutual employer-employee approval',
+    isStatutory: false,
+  },
+];
+
+export async function listLeaveTypes(): Promise<LeaveTypeDefinition[]> {
+  return leaveTypesStore.map((lt) => ({ ...lt }));
+}
+
+export async function saveLeaveType(
+  input: {
+    code?: string;
+    nameLo: string;
+    nameEn?: string;
+    defaultQuotaDays: number;
+    paid: boolean;
+    iconKey?: LeaveIconKey;
+    legalRefLo?: string;
+    legalRefEn?: string;
+    legalNoteLo?: string;
+    legalNoteEn?: string;
+  },
+  actorRole: UserRole = UserRole.ADMIN
+): Promise<LeaveTypeDefinition[]> {
+  const nameLo = input.nameLo.trim();
+  const nameEn = (input.nameEn ?? '').trim() || nameLo;
+  if (!nameLo) throw new Error('LEAVE_TYPE_NAME_REQUIRED');
+  if (
+    Number.isNaN(input.defaultQuotaDays) ||
+    input.defaultQuotaDays < 1 ||
+    input.defaultQuotaDays > 365
+  ) {
+    throw new Error('LEAVE_TYPE_QUOTA_RANGE');
+  }
+
+  const normalizedCode = input.code?.trim().toUpperCase();
+  const existingIdx = normalizedCode
+    ? leaveTypesStore.findIndex((lt) => lt.code === normalizedCode)
+    : -1;
+
+  if (existingIdx >= 0) {
+    const existing = leaveTypesStore[existingIdx];
+    leaveTypesStore = leaveTypesStore.map((lt, idx) =>
+      idx === existingIdx
+        ? {
+            ...existing,
+            nameLo,
+            nameEn,
+            defaultQuotaDays: Math.round(input.defaultQuotaDays),
+            paid: input.paid,
+            iconKey: input.iconKey ?? existing.iconKey,
+            legalRefLo: input.legalRefLo?.trim() || existing.legalRefLo,
+            legalRefEn: input.legalRefEn?.trim() || existing.legalRefEn,
+            legalNoteLo: input.legalNoteLo?.trim() || existing.legalNoteLo,
+            legalNoteEn: input.legalNoteEn?.trim() || existing.legalNoteEn,
+          }
+        : lt
+    );
+  } else {
+    const duplicateName = leaveTypesStore.some(
+      (lt) =>
+        lt.nameLo.toLowerCase() === nameLo.toLowerCase() ||
+        lt.nameEn.toLowerCase() === nameEn.toLowerCase()
+    );
+    if (duplicateName) throw new Error('LEAVE_TYPE_DUPLICATE');
+
+    const slugBase = nameEn
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 14);
+    const code =
+      normalizedCode ||
+      (slugBase && !leaveTypesStore.some((lt) => lt.code === slugBase)
+        ? slugBase
+        : `CUSTOM_${Date.now().toString().slice(-4)}`);
+
+    const newItem: LeaveTypeDefinition = {
+      code,
+      nameLo,
+      nameEn,
+      defaultQuotaDays: Math.round(input.defaultQuotaDays),
+      paid: input.paid,
+      iconKey: input.iconKey ?? 'CALENDAR',
+      legalRefLo: input.legalRefLo?.trim() || 'ລະບຽບພາຍໃນ / ກຳນົດເອງ',
+      legalRefEn: input.legalRefEn?.trim() || 'Internal Policy / Custom',
+      legalNoteLo: input.legalNoteLo?.trim() || undefined,
+      legalNoteEn: input.legalNoteEn?.trim() || undefined,
+      isStatutory: false,
+    };
+    leaveTypesStore = [...leaveTypesStore, newItem];
+  }
+
+  const actor = ROLE_USER_PROFILE[actorRole];
+  adminAuditLogStore = [
+    {
+      id: `adm-${Date.now()}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      actorLo: actor.nameLo,
+      actorEn: actor.nameEn,
+      actionLo: `${existingIdx >= 0 ? 'ແກ້ໄຂ' : 'ເພີ່ມ'}ປະເພດການລາ: ${nameLo} (${input.defaultQuotaDays} ວັນ)`,
+      actionEn: `${existingIdx >= 0 ? 'Updated' : 'Added'} leave type: ${nameEn} (${input.defaultQuotaDays} days)`,
+    },
+    ...adminAuditLogStore,
+  ];
+
+  return listLeaveTypes();
+}
+
+export async function removeLeaveType(
+  code: string,
+  actorRole: UserRole = UserRole.ADMIN
+): Promise<LeaveTypeDefinition[]> {
+  const target = leaveTypesStore.find((lt) => lt.code === code);
+  if (!target || target.isSystem) return listLeaveTypes();
+
+  leaveTypesStore = leaveTypesStore.filter((lt) => lt.code !== code);
+  const actor = ROLE_USER_PROFILE[actorRole];
+  adminAuditLogStore = [
+    {
+      id: `adm-${Date.now()}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      actorLo: actor.nameLo,
+      actorEn: actor.nameEn,
+      actionLo: `ລຶບປະເພດການລາກຳນົດເອງ: ${target.nameLo}`,
+      actionEn: `Removed custom leave type: ${target.nameEn}`,
+    },
+    ...adminAuditLogStore,
+  ];
+  return listLeaveTypes();
+}
+
 export async function getHrSettings(): Promise<{
   customHolidays: LunarHoliday[];
   leaveCarryOver: LeaveCarryOverRules;
+  leaveTypes: LeaveTypeDefinition[];
 }> {
   const customHolidays = await listLunarHolidays();
   return {
     customHolidays,
     leaveCarryOver: { ...leaveCarryOverRulesStore },
+    leaveTypes: await listLeaveTypes(),
   };
 }
 
@@ -1376,13 +2195,7 @@ export async function getAdminAuditLog(): Promise<AdminAuditEntry[]> {
   return [...adminAuditLogStore];
 }
 
-export const OFFICE_GEOFENCE_ZONE = {
-  nameLo: 'ສຳນັກງານໃຫຍ່ ນະຄອນຫຼວງວຽງຈັນ',
-  nameEn: 'Vientiane Capital HQ',
-  lat: 17.9757,
-  lng: 102.6331,
-  radiusMeters: 150,
-};
+export const OFFICE_GEOFENCE_ZONE = BRANCH_VTE;
 
 let attendanceLogsStore: AttendanceLogEntry[] = [
   {
@@ -1462,63 +2275,417 @@ export async function getEmployeeLeaveBalances(
     ? Math.min(2, leaveCarryOverRulesStore.maxCarryOverDays)
     : 0;
 
-  const pendingRequests = approvalsStore.filter(
-    (req) =>
-      req.requesterId === employeeId &&
-      req.type === RequestType.LEAVE &&
-      req.status === ApprovalStatus.PENDING
+  const employeeLeaveReqs = approvalsStore.filter(
+    (req) => req.requesterId === employeeId && req.type === RequestType.LEAVE
   );
 
   const sumPending = (cat: LeaveCategory) =>
-    pendingRequests
-      .filter((r) => (r.leaveCategory ?? 'ANNUAL') === cat)
+    employeeLeaveReqs
+      .filter((r) => r.status === ApprovalStatus.PENDING && (r.leaveCategory ?? 'ANNUAL') === cat)
       .reduce((sum, r) => sum + (r.leaveDays ?? 1), 0);
 
-  const annualEntitled = 15 + carryOverBonus;
-  const annualUsed = 3 + carryOverBonus;
-  const annualRemaining = Math.max(0, annualEntitled - annualUsed);
+  const sumApproved = (cat: LeaveCategory) =>
+    employeeLeaveReqs
+      .filter((r) => r.status === ApprovalStatus.APPROVED && (r.leaveCategory ?? 'ANNUAL') === cat)
+      .reduce((sum, r) => sum + (r.leaveDays ?? 1), 0);
 
-  const sickEntitled = 30;
-  const sickUsed = 2;
-  const sickRemaining = sickEntitled - sickUsed;
+  const baselineUsedByType: Record<string, number> = {
+    ANNUAL: 3 + carryOverBonus,
+    SICK: 2,
+    PERSONAL: 1,
+  };
 
-  const personalEntitled = 5;
-  const personalUsed = 2;
-  const personalRemaining = personalEntitled - personalUsed;
+  const items: EmployeeLeaveBalanceSummary['items'] = leaveTypesStore.map((lt) => {
+    const carryOverDays = lt.code === 'ANNUAL' ? carryOverBonus : 0;
+    const entitledDays = lt.defaultQuotaDays + carryOverDays;
+    const usedDays = (baselineUsedByType[lt.code] ?? 0) + sumApproved(lt.code);
+    const remainingDays = Math.max(0, entitledDays - usedDays);
 
-  const items: EmployeeLeaveBalanceSummary['items'] = [
-    {
-      type: 'ANNUAL',
-      remainingDays: annualRemaining,
-      entitledDays: annualEntitled,
-      usedDays: annualUsed,
-      pendingDays: sumPending('ANNUAL'),
-      carryOverDays: carryOverBonus,
-    },
-    {
-      type: 'SICK',
-      remainingDays: sickRemaining,
-      entitledDays: sickEntitled,
-      usedDays: sickUsed,
-      pendingDays: sumPending('SICK'),
-      carryOverDays: 0,
-    },
-    {
-      type: 'PERSONAL',
-      remainingDays: personalRemaining,
-      entitledDays: personalEntitled,
-      usedDays: personalUsed,
-      pendingDays: sumPending('PERSONAL'),
-      carryOverDays: 0,
-    },
-  ];
+    return {
+      type: lt.code,
+      nameLo: lt.nameLo,
+      nameEn: lt.nameEn,
+      iconKey: lt.iconKey,
+      paid: lt.paid,
+      legalRefLo: lt.legalRefLo,
+      legalRefEn: lt.legalRefEn,
+      legalNoteLo: lt.legalNoteLo,
+      legalNoteEn: lt.legalNoteEn,
+      isStatutory: lt.isStatutory,
+      remainingDays,
+      entitledDays,
+      usedDays,
+      pendingDays: sumPending(lt.code),
+      carryOverDays,
+    };
+  });
+
+  const coreCodes = new Set(['ANNUAL', 'SICK', 'PERSONAL']);
+  const totalRemainingDays = items
+    .filter((i) => coreCodes.has(i.type))
+    .reduce((sum, item) => sum + item.remainingDays, 0);
 
   return {
     employeeId,
-    totalRemainingDays: items.reduce((sum, item) => sum + item.remainingDays, 0),
+    totalRemainingDays,
     items,
   };
 }
+
+const DEPT_BASELINE_UTILIZATION: Record<
+  string,
+  { annualPerStaff: number; sickPerStaff: number; personalPerStaff: number }
+> = {
+  FAB: { annualPerStaff: 11, sickPerStaff: 4, personalPerStaff: 3 },
+  FIN: { annualPerStaff: 10, sickPerStaff: 3, personalPerStaff: 2 },
+  DEV: { annualPerStaff: 9, sickPerStaff: 3, personalPerStaff: 2 },
+  PLN: { annualPerStaff: 8, sickPerStaff: 2, personalPerStaff: 2 },
+  AUD: { annualPerStaff: 7, sickPerStaff: 2, personalPerStaff: 1 },
+};
+
+const MONTHLY_ABSENCE_BASELINE_2026: Array<{
+  monthKey: string;
+  annualDays: number;
+  sickDays: number;
+  personalDays: number;
+  peakReasonLo?: string;
+  peakReasonEn?: string;
+}> = [
+  { monthKey: '2026-01', annualDays: 8, sickDays: 3, personalDays: 2 },
+  { monthKey: '2026-02', annualDays: 7, sickDays: 4, personalDays: 2 },
+  { monthKey: '2026-03', annualDays: 9, sickDays: 3, personalDays: 3 },
+  {
+    monthKey: '2026-04',
+    annualDays: 22,
+    sickDays: 4,
+    personalDays: 6,
+    peakReasonLo: 'ຊ່ວງບຸນປີໃໝ່ລາວ (ພັກຍາວປະຈຳປີ)',
+    peakReasonEn: 'Lao New Year (Boun Pi Mai) holiday window',
+  },
+  { monthKey: '2026-05', annualDays: 10, sickDays: 3, personalDays: 2 },
+  { monthKey: '2026-06', annualDays: 8, sickDays: 5, personalDays: 2 },
+  { monthKey: '2026-07', annualDays: 9, sickDays: 6, personalDays: 2 },
+  {
+    monthKey: '2026-08',
+    annualDays: 11,
+    sickDays: 11,
+    personalDays: 3,
+    peakReasonLo: 'ລະດູຝົນ (ການລາປ່ວຍເພີ່ມຂຶ້ນ)',
+    peakReasonEn: 'Monsoon peak (elevated seasonal sick leave)',
+  },
+  { monthKey: '2026-09', annualDays: 9, sickDays: 5, personalDays: 2 },
+  { monthKey: '2026-10', annualDays: 12, sickDays: 4, personalDays: 3 },
+  {
+    monthKey: '2026-11',
+    annualDays: 17,
+    sickDays: 4,
+    personalDays: 5,
+    peakReasonLo: 'ບຸນນະມັດສະການພະທາດຫຼວງ',
+    peakReasonEn: 'That Luang Festival & regional travel',
+  },
+  {
+    monthKey: '2026-12',
+    annualDays: 16,
+    sickDays: 4,
+    personalDays: 4,
+    peakReasonLo: 'ປິດທ້າຍປີ & ກ່ອນໝົດເຂດຍົກຍອດວັນລາ',
+    peakReasonEn: 'Year-end closing & pre-carry-over cutoff',
+  },
+];
+
+export async function getLeaveUtilizationAnalytics(
+  role: UserRole
+): Promise<LeaveUtilizationAnalytics> {
+  const isManagerScope = role === UserRole.MANAGER;
+  const scopedIds = isManagerScope ? collectSubtreeIds('emp-2') : null;
+
+  const activeEmployees = employeesStore.filter((emp) => {
+    if (emp.status === EmployeeStatus.TERMINATED) return false;
+    if (scopedIds && !scopedIds.has(emp.id)) return false;
+    return true;
+  });
+
+  const carryOverAllowance = leaveCarryOverRulesStore.enabled
+    ? Math.min(2, leaveCarryOverRulesStore.maxCarryOverDays)
+    : 0;
+  // Practical annual benchmark quota per staff: 15 annual (+ carry-over) + 10 sick benchmark + 5 personal
+  const perEmployeeQuota = 15 + carryOverAllowance + 10 + 5;
+
+  const liveLeaveRequests = approvalsStore.filter(
+    (req) =>
+      req.type === RequestType.LEAVE &&
+      req.status !== ApprovalStatus.REJECTED &&
+      req.status !== ApprovalStatus.RETURNED &&
+      (!scopedIds || scopedIds.has(req.requesterId))
+  );
+
+  const byDepartment: DepartmentLeaveUtilization[] = ORGANIZATION_DEPARTMENTS.map((dept) => {
+    const deptEmployees = activeEmployees.filter((e) => e.departmentCode === dept.code);
+    const headcount = deptEmployees.length;
+    const base = DEPT_BASELINE_UTILIZATION[dept.code] ?? {
+      annualPerStaff: 8,
+      sickPerStaff: 3,
+      personalPerStaff: 2,
+    };
+
+    let annualDays = headcount * base.annualPerStaff;
+    let sickDays = headcount * base.sickPerStaff;
+    let personalDays = headcount * base.personalPerStaff;
+    let pendingDays = 0;
+
+    const deptEmpIds = new Set(deptEmployees.map((e) => e.id));
+    liveLeaveRequests.forEach((req) => {
+      if (!deptEmpIds.has(req.requesterId)) return;
+      const days = req.leaveDays ?? 1;
+      const cat = req.leaveCategory ?? 'ANNUAL';
+      if (req.status === ApprovalStatus.PENDING) {
+        pendingDays += days;
+      } else {
+        if (cat === 'ANNUAL') annualDays += days;
+        else if (cat === 'SICK') sickDays += days;
+        else personalDays += days;
+      }
+    });
+
+    const totalUsedDays = annualDays + sickDays + personalDays;
+    const entitledDays = headcount * perEmployeeQuota;
+    const utilizationPct =
+      entitledDays > 0 ? Number(((totalUsedDays / entitledDays) * 100).toFixed(1)) : 0;
+
+    return {
+      departmentCode: dept.code,
+      departmentLo: dept.nameLo,
+      departmentEn: dept.nameEn,
+      headcount,
+      annualDays,
+      sickDays,
+      personalDays,
+      pendingDays,
+      totalUsedDays,
+      entitledDays,
+      utilizationPct,
+    };
+  }).filter((d) => d.headcount > 0);
+
+  const totalWorkingDaysPerMonth = Math.max(1, activeEmployees.length) * 22;
+  const scopeScale = isManagerScope
+    ? Math.max(0.45, activeEmployees.length / Math.max(1, employeesStore.length - 1))
+    : 1;
+
+  const extraByMonth = new Map<string, { annual: number; sick: number; personal: number }>();
+  liveLeaveRequests.forEach((req) => {
+    const ym = req.submittedDate.slice(0, 7);
+    const prev = extraByMonth.get(ym) ?? { annual: 0, sick: 0, personal: 0 };
+    const days = req.leaveDays ?? 1;
+    const cat = req.leaveCategory ?? 'ANNUAL';
+    if (cat === 'ANNUAL') prev.annual += days;
+    else if (cat === 'SICK') prev.sick += days;
+    else prev.personal += days;
+    extraByMonth.set(ym, prev);
+  });
+
+  const monthlyAbsences: MonthlyAbsencePeriod[] = MONTHLY_ABSENCE_BASELINE_2026.map((m) => {
+    const extra = extraByMonth.get(m.monthKey) ?? { annual: 0, sick: 0, personal: 0 };
+    const annualDays = Math.round(m.annualDays * scopeScale) + extra.annual;
+    const sickDays = Math.round(m.sickDays * scopeScale) + extra.sick;
+    const personalDays = Math.round(m.personalDays * scopeScale) + extra.personal;
+    const totalDays = annualDays + sickDays + personalDays;
+    const absenceRatePct = Number(((totalDays / totalWorkingDaysPerMonth) * 100).toFixed(1));
+    const isPeak = absenceRatePct >= 5.5 || Boolean(m.peakReasonEn);
+
+    return {
+      monthKey: m.monthKey,
+      annualDays,
+      sickDays,
+      personalDays,
+      totalDays,
+      absenceRatePct,
+      isPeak,
+      peakReasonLo: m.peakReasonLo,
+      peakReasonEn: m.peakReasonEn,
+    };
+  });
+
+  const totalLeaveDays = byDepartment.reduce((sum, d) => sum + d.totalUsedDays, 0);
+  const totalEntitledDays = byDepartment.reduce((sum, d) => sum + d.entitledDays, 0);
+  const avgUtilizationPct =
+    totalEntitledDays > 0 ? Number(((totalLeaveDays / totalEntitledDays) * 100).toFixed(1)) : 0;
+
+  const topDept = [...byDepartment].sort((a, b) => b.utilizationPct - a.utilizationPct)[0] ?? {
+    departmentCode: 'FAB',
+    departmentLo: 'ພະແນກທຸລະກິດຂີ້ເທົ່າລອຍ',
+    departmentEn: 'Fly Ash Business Dept.',
+    utilizationPct: 0,
+  };
+
+  const peakMonth = [...monthlyAbsences].sort((a, b) => b.absenceRatePct - a.absenceRatePct)[0] ?? {
+    monthKey: '2026-04',
+    absenceRatePct: 0,
+    totalDays: 0,
+  };
+
+  return {
+    year: 2026,
+    byDepartment,
+    monthlyAbsences,
+    summary: {
+      totalLeaveDays,
+      avgUtilizationPct,
+      topDepartmentCode: topDept.departmentCode,
+      topDepartmentLo: topDept.departmentLo,
+      topDepartmentEn: topDept.departmentEn,
+      topDepartmentPct: topDept.utilizationPct,
+      peakMonthKey: peakMonth.monthKey,
+      peakAbsenceRatePct: peakMonth.absenceRatePct,
+      peakMonthDays: peakMonth.totalDays,
+    },
+  };
+}
+
+export async function getTeamLeaveCalendar(role: UserRole): Promise<{
+  entries: TeamLeaveCalendarEntry[];
+  employees: Employee[];
+  holidays: LunarHoliday[];
+}> {
+  const isManagerScope = role === UserRole.MANAGER;
+  const scopedIds = isManagerScope ? collectSubtreeIds('emp-2') : null;
+
+  const [holidays, leaveTypes] = await Promise.all([listLunarHolidays(), listLeaveTypes()]);
+  const leaveTypeMap = new Map(leaveTypes.map((lt) => [lt.code, lt]));
+  const empMap = new Map(employeesStore.map((e) => [e.id, e]));
+
+  const activeEmployees = employeesStore.filter((emp) => {
+    if (emp.status === EmployeeStatus.TERMINATED) return false;
+    if (scopedIds && !scopedIds.has(emp.id)) return false;
+    return true;
+  });
+
+  const entries: TeamLeaveCalendarEntry[] = approvalsStore
+    .filter((req) => {
+      if (req.type !== RequestType.LEAVE) return false;
+      if (req.status === ApprovalStatus.REJECTED || req.status === ApprovalStatus.RETURNED) {
+        return false;
+      }
+      if (scopedIds && !scopedIds.has(req.requesterId)) return false;
+      return Boolean(req.startDate && req.endDate);
+    })
+    .map((req) => {
+      const emp = empMap.get(req.requesterId);
+      const cat = req.leaveCategory ?? 'ANNUAL';
+      const lt = leaveTypeMap.get(cat);
+      return {
+        requestId: req.id,
+        employeeId: req.requesterId,
+        staffId: emp?.staffId ?? 'SV-0000',
+        employeeNameLo: emp?.nameLo ?? req.requesterNameLo,
+        employeeNameEn: emp?.nameEn ?? req.requesterNameEn,
+        departmentCode: emp?.departmentCode ?? 'FIN',
+        departmentLo: emp?.departmentLo ?? 'ພະແນກບໍລິຫານບັນຊີ ແລະ ການເງິນ',
+        departmentEn: emp?.departmentEn ?? 'Admin, Accounting & Finance Dept.',
+        branchCode: emp?.branchCode ?? BRANCH_VTE.code,
+        branchLo: emp?.branchLo ?? BRANCH_VTE.nameLo,
+        branchEn: emp?.branchEn ?? BRANCH_VTE.nameEn,
+        leaveCategory: cat,
+        leaveNameLo: lt?.nameLo ?? cat,
+        leaveNameEn: lt?.nameEn ?? cat,
+        iconKey: lt?.iconKey ?? 'CALENDAR',
+        paid: lt?.paid ?? true,
+        startDate: req.startDate!,
+        endDate: req.endDate!,
+        leaveDays: req.leaveDays ?? 1,
+        status: req.status,
+        detailsLo: req.detailsLo,
+        detailsEn: req.detailsEn,
+      };
+    })
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+  return {
+    entries,
+    employees: activeEmployees,
+    holidays,
+  };
+}
+
+export function detectLeaveOverlaps(
+  entries: TeamLeaveCalendarEntry[],
+  employees: Employee[],
+  holidays: LunarHoliday[],
+  monthKey: string
+): LeaveOverlapWarning[] {
+  const [yStr, mStr] = monthKey.split('-');
+  const year = parseInt(yStr, 10);
+  const monthIdx = parseInt(mStr, 10) - 1;
+  if (Number.isNaN(year) || Number.isNaN(monthIdx)) return [];
+
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  const deptHeadcountMap = new Map<string, number>();
+  employees.forEach((emp) => {
+    deptHeadcountMap.set(emp.departmentCode, (deptHeadcountMap.get(emp.departmentCode) ?? 0) + 1);
+  });
+
+  const warnings: LeaveOverlapWarning[] = [];
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const iso = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    if (checkDateWarnings(iso, holidays)) continue;
+
+    const dayEntries = entries.filter((entry) => entry.startDate <= iso && entry.endDate >= iso);
+    if (dayEntries.length < 2) continue;
+
+    const byDept = new Map<string, TeamLeaveCalendarEntry[]>();
+    dayEntries.forEach((entry) => {
+      const list = byDept.get(entry.departmentCode) ?? [];
+      if (!list.some((x) => x.employeeId === entry.employeeId)) {
+        list.push(entry);
+      }
+      byDept.set(entry.departmentCode, list);
+    });
+
+    byDept.forEach((deptList, deptCode) => {
+      if (deptList.length >= 2) {
+        const headcount = deptHeadcountMap.get(deptCode) ?? deptList.length;
+        const pct = headcount > 0 ? deptList.length / headcount : 1;
+        warnings.push({
+          id: `ov-dept-${iso}-${deptCode}`,
+          severity: deptList.length >= 3 || pct >= 0.5 ? 'HIGH' : 'MEDIUM',
+          kind: 'DEPARTMENT_OVERLAP',
+          date: iso,
+          departmentCode: deptCode,
+          departmentLo: deptList[0].departmentLo,
+          departmentEn: deptList[0].departmentEn,
+          departmentHeadcount: headcount,
+          absentCount: deptList.length,
+          hasPending: deptList.some((e) => e.status === ApprovalStatus.PENDING),
+          entries: deptList,
+        });
+      }
+    });
+
+    const uniquePeople = Array.from(
+      new Map(dayEntries.map((e) => [e.employeeId, e])).values()
+    );
+    if (uniquePeople.length >= 3) {
+      warnings.push({
+        id: `ov-team-${iso}`,
+        severity: uniquePeople.length >= 4 ? 'HIGH' : 'MEDIUM',
+        kind: 'TEAM_PEAK',
+        date: iso,
+        absentCount: uniquePeople.length,
+        hasPending: uniquePeople.some((e) => e.status === ApprovalStatus.PENDING),
+        entries: uniquePeople,
+      });
+    }
+  }
+
+  return warnings.sort((a, b) => {
+    if (a.severity !== b.severity) return a.severity === 'HIGH' ? -1 : 1;
+    if (a.kind !== b.kind) return a.kind === 'DEPARTMENT_OVERLAP' ? -1 : 1;
+    return a.date.localeCompare(b.date);
+  });
+}
+
+
 
 
 

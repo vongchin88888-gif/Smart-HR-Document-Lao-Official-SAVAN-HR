@@ -10,6 +10,7 @@ import {
   LunarHoliday,
 } from '../../types';
 import { checkDateWarnings, formatDateDDMMYYYY } from '../../utils/format';
+import { LeaveTypeDropdown, resolveLeaveTypeName } from './LeaveTypeDropdown';
 
 interface LeaveRequestModalProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ interface LeaveRequestModalProps {
   leaveSummary: EmployeeLeaveBalanceSummary | null;
   onClose: () => void;
   onSubmitted: (category: LeaveCategory, days: number) => void;
+  onLeaveTypesUpdated?: () => Promise<void> | void;
 }
 
 function parseIsoDateLocal(iso: string): Date | null {
@@ -48,6 +50,7 @@ export const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({
   leaveSummary,
   onClose,
   onSubmitted,
+  onLeaveTypesUpdated,
 }) => {
   const [category, setCategory] = useState<LeaveCategory>(initialCategory);
   const [startDate, setStartDate] = useState<string>('2026-12-21');
@@ -78,7 +81,7 @@ export const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({
   const balanceItems = leaveSummary?.items ?? [
     { type: 'ANNUAL' as const, remainingDays: 12, entitledDays: 15, usedDays: 3, pendingDays: 0, carryOverDays: 0 },
     { type: 'SICK' as const, remainingDays: 28, entitledDays: 30, usedDays: 2, pendingDays: 0, carryOverDays: 0 },
-    { type: 'PERSONAL' as const, remainingDays: 3, entitledDays: 5, usedDays: 2, pendingDays: 0, carryOverDays: 0 },
+    { type: 'PERSONAL' as const, remainingDays: 2, entitledDays: 3, usedDays: 1, pendingDays: 0, carryOverDays: 0 },
   ];
 
   const activeBalance = balanceItems.find((b) => b.type === category) ?? balanceItems[0];
@@ -108,9 +111,8 @@ export const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({
   if (!isOpen) return null;
 
   const getCategoryLabel = (cat: LeaveCategory) => {
-    if (cat === 'ANNUAL') return t(lang, 'annualLeave');
-    if (cat === 'SICK') return t(lang, 'sickLeave');
-    return t(lang, 'personalLeave');
+    const matched = balanceItems.find((b) => b.type === cat);
+    return resolveLeaveTypeName(lang, cat, matched);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -166,11 +168,11 @@ export const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white border border-slate-200 rounded-lg w-full max-w-lg overflow-hidden shadow-lg"
+        className="bg-white border border-slate-200 rounded-lg w-full max-w-lg overflow-visible shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">
+        <div className="px-5 py-4 border-b border-slate-200 rounded-t-lg bg-white flex items-start justify-between gap-3">
           <div>
             <h2
               id="quick-leave-modal-title"
@@ -195,46 +197,20 @@ export const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {/* Leave Category Selector */}
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-700">
-              {t(lang, 'leaveTypeLabel')}
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {balanceItems.map((item) => {
-                const selected = item.type === category;
-                return (
-                  <button
-                    key={item.type}
-                    type="button"
-                    onClick={() => {
-                      setCategory(item.type);
-                      setError(null);
-                    }}
-                    className={`text-left p-3 rounded-md border transition-colors min-h-[60px] ${
-                      selected
-                        ? 'border-[#0F7C80] bg-teal-50/60 ring-1 ring-[#0F7C80]/30'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
-                  >
-                    <p
-                      className={`text-xs font-semibold lao-prose ${
-                        selected ? 'text-[#0F7C80]' : 'text-[#0B2A4A]'
-                      }`}
-                    >
-                      {getCategoryLabel(item.type)}
-                    </p>
-                    <p className="text-[11px] text-slate-500 tabular-nums mt-1">
-                      {t(lang, 'leaveAvailableLabel')}:{' '}
-                      <strong className="text-slate-800">
-                        {item.remainingDays} {t(lang, 'daysUnit')}
-                      </strong>
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {/* Leave Category Dropdown Menu with Icons */}
+          <LeaveTypeDropdown
+            id="modal-leave-type-dropdown"
+            lang={lang}
+            value={category}
+            items={balanceItems}
+            onChange={(nextCategory) => {
+              setCategory(nextCategory);
+              setError(null);
+            }}
+            onLeaveTypeAdded={async () => {
+              await onLeaveTypesUpdated?.();
+            }}
+          />
 
           {/* Dates */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
