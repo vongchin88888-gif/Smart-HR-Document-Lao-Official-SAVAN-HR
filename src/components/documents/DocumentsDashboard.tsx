@@ -3,6 +3,7 @@ import {
   Award,
   BarChart3,
   Bell,
+  BookOpenCheck,
   ClipboardList,
   FileText,
   Mail,
@@ -38,6 +39,7 @@ interface DocumentsDashboardProps {
   onCreateDraft: (type: DocumentType) => void;
   onOpenDocument: (docId: string) => void;
   onOpenRegisterWithStatus: (status: DocumentStatus) => void;
+  onOpenHrPolicies?: () => void;
 }
 
 const TYPE_ICONS: Record<DocumentType, React.ReactNode> = {
@@ -48,6 +50,7 @@ const TYPE_ICONS: Record<DocumentType, React.ReactNode> = {
   [DocumentType.CERTIFICATE]: <Award className="w-5 h-5" />,
   [DocumentType.REPORT]: <BarChart3 className="w-5 h-5" />,
   [DocumentType.MINUTES]: <ClipboardList className="w-5 h-5" />,
+  [DocumentType.HR_POLICY]: <BookOpenCheck className="w-5 h-5" />,
 };
 
 export function renderStatusBadge(status: DocumentStatus, lang: Language): React.ReactNode {
@@ -70,6 +73,8 @@ export function getDocTypeLabel(type: DocumentType, lang: Language): string {
       return t(lang, 'docTypeReport');
     case DocumentType.MINUTES:
       return t(lang, 'docTypeMinutes');
+    case DocumentType.HR_POLICY:
+      return t(lang, 'docTypeHrPolicy');
   }
 }
 
@@ -79,6 +84,7 @@ export const DocumentsDashboard: React.FC<DocumentsDashboardProps> = ({
   onCreateDraft,
   onOpenDocument,
   onOpenRegisterWithStatus,
+  onOpenHrPolicies,
 }) => {
   const [data, setData] = useState<DocumentsDashboardData | null>(null);
   const [templates, setTemplates] = useState<DocumentTemplate[]>([]);
@@ -110,7 +116,19 @@ export const DocumentsDashboard: React.FC<DocumentsDashboardProps> = ({
             {t(lang, 'moduleDocuments')} · {t(lang, 'moduleDocumentsSub')}
           </p>
         </div>
-        <DemoStateToolbar lang={lang} mode={viewMode} onChange={setViewMode} />
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenHrPolicies && (
+            <button
+              type="button"
+              onClick={onOpenHrPolicies}
+              className="px-3.5 py-2 text-xs font-semibold rounded-md bg-[#0F7C80]/10 text-[#0F7C80] border border-[#0F7C80]/30 hover:bg-[#0F7C80]/15 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <BookOpenCheck className="w-4 h-4" />
+              {t(lang, 'hrPolicyQuickOpen')}
+            </button>
+          )}
+          <DemoStateToolbar lang={lang} mode={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
       {effectiveMode === 'loading' && <LoadingState lang={lang} />}

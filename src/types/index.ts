@@ -2,7 +2,7 @@ export type Language = 'lo' | 'en';
 
 export type ModuleSection = 'documents' | 'hr';
 
-export type DocScreen = 'dashboard' | 'input' | 'report' | 'graphic';
+export type DocScreen = 'dashboard' | 'input' | 'report' | 'graphic' | 'policies';
 
 export type HrScreen =
   | 'dashboard'
@@ -30,6 +30,7 @@ export enum DocumentType {
   CERTIFICATE = 'CERTIFICATE',
   REPORT = 'REPORT',
   MINUTES = 'MINUTES',
+  HR_POLICY = 'HR_POLICY',
 }
 
 export enum DocumentStatus {
@@ -66,6 +67,14 @@ export interface MinutesActionItem {
   who: string;
   what: string;
   byWhen: string;
+}
+
+export interface LeavePolicyRuleItem {
+  id: string;
+  leaveType: string;
+  entitlement: string;
+  carryOver: string;
+  approvalNote: string;
 }
 
 export interface OfficialDocument {
@@ -127,6 +136,11 @@ export interface OfficialDocument {
   discussionSummary?: string;
   decisions: string[];
   actionItems: MinutesActionItem[];
+  // HR Regulation & Leave Policy
+  policyCode?: string;
+  policyVersion?: string;
+  policyScope?: string;
+  leavePolicyRules: LeavePolicyRuleItem[];
 }
 
 export interface LunarHoliday {

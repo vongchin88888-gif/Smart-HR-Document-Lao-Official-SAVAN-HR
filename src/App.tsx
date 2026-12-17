@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
+  BookOpenCheck,
   Briefcase,
   Calendar,
   CheckSquare,
@@ -36,6 +37,7 @@ import { DocumentsDashboard } from './components/documents/DocumentsDashboard';
 import { DocumentInputScreen } from './components/documents/DocumentInputScreen';
 import { DocumentsRegisterScreen } from './components/documents/DocumentsRegisterScreen';
 import { DocumentsGraphicScreen } from './components/documents/DocumentsGraphicScreen';
+import { HrPoliciesScreen } from './components/documents/HrPolicyViewer';
 import { EmployeesScreen } from './components/hr/EmployeesScreen';
 import { OrgChartScreen } from './components/hr/OrgChartScreen';
 import { EmployeeProfileScreen } from './components/hr/EmployeeProfileScreen';
@@ -124,6 +126,12 @@ export default function App() {
       labelLo: t('lo', 'navGraphic'),
       labelEn: t('en', 'navGraphic'),
       icon: <BarChart3 className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'policies',
+      labelLo: t('lo', 'navPolicies'),
+      labelEn: t('en', 'navPolicies'),
+      icon: <BookOpenCheck className="w-4 h-4 shrink-0" />,
     },
   ];
 
@@ -395,6 +403,7 @@ export default function App() {
                     onCreateDraft={handleCreateDraft}
                     onOpenDocument={handleOpenDocument}
                     onOpenRegisterWithStatus={handleOpenRegisterWithStatus}
+                    onOpenHrPolicies={() => setDocScreen('policies')}
                   />
                 )}
                 {docScreen === 'input' && (
@@ -414,6 +423,14 @@ export default function App() {
                   />
                 )}
                 {docScreen === 'graphic' && <DocumentsGraphicScreen lang={lang} />}
+                {docScreen === 'policies' && (
+                  <HrPoliciesScreen
+                    lang={lang}
+                    useBE={useBE}
+                    onOpenInEditor={handleOpenDocument}
+                    onCreatePolicy={() => handleCreateDraft(DocumentType.HR_POLICY)}
+                  />
+                )}
               </>
             )}
 

@@ -83,7 +83,8 @@ export const A4Preview: React.FC<A4PreviewProps> = ({ doc, signers, lang, useBE 
 
             {(doc.type === DocumentType.LETTER ||
               doc.type === DocumentType.INVITATION ||
-              doc.type === DocumentType.DECISION) && (
+              doc.type === DocumentType.DECISION ||
+              doc.type === DocumentType.HR_POLICY) && (
               <p>
                 <span className="font-bold">{t(lang, 'labelSubject')} </span>
                 <span>{val(doc.subject)}</span>
@@ -278,6 +279,91 @@ export const A4Preview: React.FC<A4PreviewProps> = ({ doc, signers, lang, useBE 
                             <td className="border border-slate-400 px-2 py-1">{val(item.who)}</td>
                             <td className="border border-slate-400 px-2 py-1">{val(item.what)}</td>
                             <td className="border border-slate-400 px-2 py-1 tabular-nums">{val(item.byWhen)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {doc.type === DocumentType.HR_POLICY && (
+              <div className="space-y-3 text-left">
+                <p className="text-[11pt]">
+                  <span className="font-bold">{t(lang, 'fieldPolicyCode')}: </span>
+                  <span className="font-mono-num">{val(doc.policyCode)}</span>
+                  {' · '}
+                  <span className="font-bold">{t(lang, 'fieldPolicyVersion')}: </span>
+                  <span className="tabular-nums">{val(doc.policyVersion)}</span>
+                  {' · '}
+                  <span className="font-bold">{t(lang, 'fieldEffectiveDate')}: </span>
+                  <span className="tabular-nums">{formatDateDDMMYYYY(doc.effectiveDate, useBE)}</span>
+                </p>
+
+                <p className="text-justify">
+                  <span className="font-bold">{t(lang, 'fieldPolicyScope')}: </span>
+                  <span>{val(doc.policyScope)}</span>
+                </p>
+
+                {doc.legalBasis.filter((b) => b.trim()).length > 0 && (
+                  <div className="space-y-1 text-justify">
+                    {doc.legalBasis
+                      .filter((b) => b.trim())
+                      .map((basis, idx) => (
+                        <p key={idx} className="a4-indent">
+                          {basis}
+                        </p>
+                      ))}
+                  </div>
+                )}
+
+                <div className="space-y-2 pt-1 text-justify">
+                  {doc.articles.map((art, idx) => (
+                    <p key={art.id} className="a4-indent">
+                      <span className="font-bold">
+                        {t(lang, 'articlePrefix')} {idx + 1}:{' '}
+                      </span>
+                      <span>{val(art.text)}</span>
+                    </p>
+                  ))}
+                </div>
+
+                {doc.leavePolicyRules.length > 0 && (
+                  <div className="pt-2">
+                    <p className="font-bold mb-1.5">{t(lang, 'fieldLeavePolicyTable')}:</p>
+                    <table className="w-full border-collapse border border-slate-400 text-[10.5pt]">
+                      <thead>
+                        <tr className="bg-slate-100">
+                          <th className="border border-slate-400 px-2 py-1 text-left">
+                            {t(lang, 'colLeaveCategory')}
+                          </th>
+                          <th className="border border-slate-400 px-2 py-1 text-left">
+                            {t(lang, 'colEntitlement')}
+                          </th>
+                          <th className="border border-slate-400 px-2 py-1 text-left">
+                            {t(lang, 'colCarryOverRule')}
+                          </th>
+                          <th className="border border-slate-400 px-2 py-1 text-left">
+                            {t(lang, 'colApprovalRule')}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {doc.leavePolicyRules.map((rule) => (
+                          <tr key={rule.id}>
+                            <td className="border border-slate-400 px-2 py-1 font-semibold">
+                              {val(rule.leaveType)}
+                            </td>
+                            <td className="border border-slate-400 px-2 py-1">
+                              {val(rule.entitlement)}
+                            </td>
+                            <td className="border border-slate-400 px-2 py-1">
+                              {val(rule.carryOver)}
+                            </td>
+                            <td className="border border-slate-400 px-2 py-1">
+                              {val(rule.approvalNote)}
+                            </td>
                           </tr>
                         ))}
                       </tbody>

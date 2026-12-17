@@ -35,6 +35,7 @@ import {
 import { exportDocumentToWord } from '../../utils/docxExport';
 import { checkDateWarnings, countSentences, formatDateDDMMYYYY } from '../../utils/format';
 import { A4Preview } from './A4Preview';
+import { HrPolicyReaderCard } from './HrPolicyViewer';
 import { getDocTypeLabel, renderStatusBadge } from './DocumentsDashboard';
 import {
   DemoStateToolbar,
@@ -74,6 +75,7 @@ export const DocumentInputScreen: React.FC<DocumentInputScreenProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<ViewStateMode>('normal');
+  const [previewTab, setPreviewTab] = useState<'a4' | 'policy'>('a4');
   const [loading, setLoading] = useState(true);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -492,7 +494,8 @@ export const DocumentInputScreen: React.FC<DocumentInputScreenProps> = ({
                 {(doc.type === DocumentType.NOTICE ||
                   doc.type === DocumentType.DECISION ||
                   doc.type === DocumentType.REPORT ||
-                  doc.type === DocumentType.MINUTES) && (
+                  doc.type === DocumentType.MINUTES ||
+                  doc.type === DocumentType.HR_POLICY) && (
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
                       {t(lang, 'fieldTitle')} <span className="text-[#C62828]">*</span>
@@ -509,10 +512,14 @@ export const DocumentInputScreen: React.FC<DocumentInputScreenProps> = ({
 
                 {(doc.type === DocumentType.LETTER ||
                   doc.type === DocumentType.INVITATION ||
-                  doc.type === DocumentType.DECISION) && (
+                  doc.type === DocumentType.DECISION ||
+                  doc.type === DocumentType.HR_POLICY) && (
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      {t(lang, 'fieldSubject')} <span className="text-[#C62828]">*</span>
+                      {t(lang, 'fieldSubject')}{' '}
+                      {doc.type !== DocumentType.HR_POLICY && (
+                        <span className="text-[#C62828]">*</span>
+                      )}
                     </label>
                     <input
                       type="text"
@@ -521,13 +528,13 @@ export const DocumentInputScreen: React.FC<DocumentInputScreenProps> = ({
                       onChange={(e) => patchDoc({ subject: e.target.value })}
                       className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm disabled:bg-slate-50"
                     />
-                    {!doc.subject?.trim() && (
+                    {doc.type !== DocumentType.HR_POLICY && !doc.subject?.trim() && (
                       <p className="text-xs text-[#C62828] mt-0.5">{t(lang, 'requiredError')}</p>
                     )}
                   </div>
                 )}
 
-                {doc.type === DocumentType.NOTICE && (
+                {(doc.type === DocumentType.NOTICE || doc.type === DocumentType.HR_POLICY) && (
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
                       {t(lang, 'fieldEffectiveDate')} <span className="text-[#C62828]">*</span>
@@ -1236,6 +1243,253 @@ export const DocumentInputScreen: React.FC<DocumentInputScreenProps> = ({
                   </div>
                 )}
 
+                {/* HR_POLICY */}
+                {doc.type === DocumentType.HR_POLICY && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          {t(lang, 'fieldPolicyCode')}
+                        </label>
+                        <input
+                          type="text"
+                          disabled={isReadOnly}
+                          value={doc.policyCode || ''}
+                          onChange={(e) => patchDoc({ policyCode: e.target.value })}
+                          className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm font-mono-num disabled:bg-slate-50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          {t(lang, 'fieldPolicyVersion')}
+                        </label>
+                        <input
+                          type="text"
+                          disabled={isReadOnly}
+                          value={doc.policyVersion || ''}
+                          onChange={(e) => patchDoc({ policyVersion: e.target.value })}
+                          className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm disabled:bg-slate-50"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        {t(lang, 'fieldPolicyScope')} <span className="text-[#C62828]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={doc.policyScope || ''}
+                        onChange={(e) => patchDoc({ policyScope: e.target.value })}
+                        className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm disabled:bg-slate-50"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-slate-700">
+                          {t(lang, 'fieldLegalBasis')}
+                        </label>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => patchDoc({ legalBasis: [...doc.legalBasis, ''] })}
+                            className="text-xs text-[#0F7C80] hover:underline flex items-center gap-1"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> {t(lang, 'add')}
+                          </button>
+                        )}
+                      </div>
+                      {doc.legalBasis.map((b, idx) => (
+                        <div key={idx} className="flex gap-2">
+                          <input
+                            type="text"
+                            disabled={isReadOnly}
+                            value={b}
+                            onChange={(e) => {
+                              const next = [...doc.legalBasis];
+                              next[idx] = e.target.value;
+                              patchDoc({ legalBasis: next });
+                            }}
+                            className="flex-1 border border-slate-300 rounded-md px-3 py-1.5 text-sm disabled:bg-slate-50"
+                          />
+                          {!isReadOnly && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                patchDoc({ legalBasis: doc.legalBasis.filter((_, i) => i !== idx) })
+                              }
+                              className="p-1.5 text-slate-400 hover:text-[#C62828]"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-slate-700">
+                          {t(lang, 'fieldPolicyChapters')} <span className="text-[#C62828]">*</span>
+                        </label>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              patchDoc({
+                                articles: [...doc.articles, { id: `hr-art-${Date.now()}`, text: '' }],
+                              })
+                            }
+                            className="text-xs text-[#0F7C80] hover:underline flex items-center gap-1"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> {t(lang, 'add')}
+                          </button>
+                        )}
+                      </div>
+                      {doc.articles.map((art, idx) => (
+                        <div key={art.id} className="flex gap-2 items-start">
+                          <span className="text-xs font-semibold text-slate-600 pt-2 whitespace-nowrap">
+                            {t(lang, 'articlePrefix')} {idx + 1}
+                          </span>
+                          <textarea
+                            rows={2}
+                            disabled={isReadOnly}
+                            value={art.text}
+                            onChange={(e) => {
+                              const next = [...doc.articles];
+                              next[idx] = { ...art, text: e.target.value };
+                              patchDoc({ articles: next });
+                            }}
+                            className="flex-1 border border-slate-300 rounded-md px-3 py-1.5 text-sm lao-prose disabled:bg-slate-50"
+                          />
+                          {!isReadOnly && doc.articles.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                patchDoc({
+                                  articles: doc.articles.filter((a) => a.id !== art.id),
+                                })
+                              }
+                              className="p-1.5 text-slate-400 hover:text-[#C62828]"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-slate-700">
+                          {t(lang, 'fieldLeavePolicyTable')} <span className="text-[#C62828]">*</span>
+                        </label>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              patchDoc({
+                                leavePolicyRules: [
+                                  ...doc.leavePolicyRules,
+                                  {
+                                    id: `lpr-${Date.now()}`,
+                                    leaveType: '',
+                                    entitlement: '',
+                                    carryOver: '',
+                                    approvalNote: '',
+                                  },
+                                ],
+                              })
+                            }
+                            className="text-xs text-[#0F7C80] hover:underline flex items-center gap-1"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> {t(lang, 'addPolicyRule')}
+                          </button>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        {doc.leavePolicyRules.map((rule, idx) => (
+                          <div
+                            key={rule.id}
+                            className="p-2.5 bg-slate-50 border border-slate-200 rounded-md space-y-1.5"
+                          >
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                              <input
+                                type="text"
+                                disabled={isReadOnly}
+                                placeholder={t(lang, 'colLeaveCategory')}
+                                value={rule.leaveType}
+                                onChange={(e) => {
+                                  const next = [...doc.leavePolicyRules];
+                                  next[idx] = { ...rule, leaveType: e.target.value };
+                                  patchDoc({ leavePolicyRules: next });
+                                }}
+                                className="border border-slate-300 rounded px-2 py-1 text-xs bg-white disabled:bg-slate-100"
+                              />
+                              <input
+                                type="text"
+                                disabled={isReadOnly}
+                                placeholder={t(lang, 'colEntitlement')}
+                                value={rule.entitlement}
+                                onChange={(e) => {
+                                  const next = [...doc.leavePolicyRules];
+                                  next[idx] = { ...rule, entitlement: e.target.value };
+                                  patchDoc({ leavePolicyRules: next });
+                                }}
+                                className="border border-slate-300 rounded px-2 py-1 text-xs bg-white disabled:bg-slate-100"
+                              />
+                            </div>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                disabled={isReadOnly}
+                                placeholder={t(lang, 'colCarryOverRule')}
+                                value={rule.carryOver}
+                                onChange={(e) => {
+                                  const next = [...doc.leavePolicyRules];
+                                  next[idx] = { ...rule, carryOver: e.target.value };
+                                  patchDoc({ leavePolicyRules: next });
+                                }}
+                                className="flex-1 border border-slate-300 rounded px-2 py-1 text-xs bg-white disabled:bg-slate-100"
+                              />
+                              <input
+                                type="text"
+                                disabled={isReadOnly}
+                                placeholder={t(lang, 'colApprovalRule')}
+                                value={rule.approvalNote}
+                                onChange={(e) => {
+                                  const next = [...doc.leavePolicyRules];
+                                  next[idx] = { ...rule, approvalNote: e.target.value };
+                                  patchDoc({ leavePolicyRules: next });
+                                }}
+                                className="flex-1 border border-slate-300 rounded px-2 py-1 text-xs bg-white disabled:bg-slate-100"
+                              />
+                              {!isReadOnly && doc.leavePolicyRules.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    patchDoc({
+                                      leavePolicyRules: doc.leavePolicyRules.filter(
+                                        (r) => r.id !== rule.id
+                                      ),
+                                    })
+                                  }
+                                  className="text-slate-400 hover:text-[#C62828] px-1"
+                                  aria-label={t(lang, 'remove')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Copy-to list */}
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <div className="flex items-center justify-between">
@@ -1350,15 +1604,49 @@ export const DocumentInputScreen: React.FC<DocumentInputScreenProps> = ({
               </div>
             </div>
 
-            {/* Right Live A4 Preview */}
+            {/* Right Live A4 Preview / Policy Reader */}
             <div className="xl:col-span-7 space-y-2">
-              <div className="no-print flex items-center justify-between px-1">
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 px-1">
                 <h2 className="text-sm font-semibold text-[#0B2A4A] lao-prose">
-                  {t(lang, 'a4PreviewHeading')}
+                  {doc.type === DocumentType.HR_POLICY && previewTab === 'policy'
+                    ? t(lang, 'viewerTabPolicyReader')
+                    : t(lang, 'a4PreviewHeading')}
                 </h2>
-                <span className="text-xs text-slate-500">A4 · 210 × 297 mm (20/20/20/30 mm)</span>
+                <div className="flex items-center gap-2">
+                  {doc.type === DocumentType.HR_POLICY && (
+                    <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab('a4')}
+                        className={`px-2.5 py-1 rounded transition-colors ${
+                          previewTab === 'a4'
+                            ? 'bg-white text-[#0B2A4A] shadow-xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {t(lang, 'viewerTabA4')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab('policy')}
+                        className={`px-2.5 py-1 rounded transition-colors ${
+                          previewTab === 'policy'
+                            ? 'bg-white text-[#0B2A4A] shadow-xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {t(lang, 'viewerTabPolicyReader')}
+                      </button>
+                    </div>
+                  )}
+                  <span className="text-xs text-slate-500">A4 · 210 × 297 mm (20/20/20/30 mm)</span>
+                </div>
               </div>
-              <A4Preview doc={doc} signers={signers} lang={lang} useBE={useBE} />
+              {doc.type === DocumentType.HR_POLICY && previewTab === 'policy' ? (
+                <HrPolicyReaderCard doc={doc} signers={signers} lang={lang} useBE={useBE} />
+              ) : (
+                <A4Preview doc={doc} signers={signers} lang={lang} useBE={useBE} />
+              )}
             </div>
           </div>
 

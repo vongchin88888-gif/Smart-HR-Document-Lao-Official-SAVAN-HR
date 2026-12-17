@@ -92,6 +92,14 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     descriptionEn: 'Meeting minutes with decisions and action items',
     hasNationalHeader: true,
   },
+  {
+    type: DocumentType.HR_POLICY,
+    labelLo: 'ລະບຽບ HR ແລະ ນະໂຍບາຍການລາ',
+    labelEn: 'HR & Leave Policy',
+    descriptionLo: 'ກົດລະບຽບພາຍໃນ ແລະ ຕາຕະລາງສິດທິການລາພັກ',
+    descriptionEn: 'Lao internal HR regulations and company leave policy',
+    hasNationalHeader: true,
+  },
 ];
 
 let lunarHolidaysStore: LunarHoliday[] = [
@@ -136,6 +144,7 @@ let documentsStore: OfficialDocument[] = [
     agenda: [],
     decisions: [],
     actionItems: [],
+    leavePolicyRules: [],
   },
   {
     id: 'doc-2',
@@ -172,6 +181,7 @@ let documentsStore: OfficialDocument[] = [
     agenda: [],
     decisions: [],
     actionItems: [],
+    leavePolicyRules: [],
   },
   {
     id: 'doc-3',
@@ -206,6 +216,7 @@ let documentsStore: OfficialDocument[] = [
     agenda: [],
     decisions: [],
     actionItems: [],
+    leavePolicyRules: [],
   },
   {
     id: 'doc-4',
@@ -244,6 +255,7 @@ let documentsStore: OfficialDocument[] = [
     agenda: [],
     decisions: [],
     actionItems: [],
+    leavePolicyRules: [],
   },
   {
     id: 'doc-5',
@@ -277,6 +289,7 @@ let documentsStore: OfficialDocument[] = [
     agenda: [],
     decisions: [],
     actionItems: [],
+    leavePolicyRules: [],
   },
   {
     id: 'doc-6',
@@ -313,6 +326,7 @@ let documentsStore: OfficialDocument[] = [
     agenda: [],
     decisions: [],
     actionItems: [],
+    leavePolicyRules: [],
   },
   {
     id: 'doc-7',
@@ -350,6 +364,7 @@ let documentsStore: OfficialDocument[] = [
     copyTo: ['ຜູ້ເຂົ້າຮ່ວມປະຊຸມ', 'ເກັບມ້ຽນ'],
     legalBasis: [],
     articles: [],
+    leavePolicyRules: [],
   },
   {
     id: 'doc-8',
@@ -378,6 +393,97 @@ let documentsStore: OfficialDocument[] = [
     copyTo: ['ເກັບມ້ຽນ'],
     legalBasis: [],
     articles: [],
+    attendees: [],
+    agenda: [],
+    decisions: [],
+    actionItems: [],
+    leavePolicyRules: [],
+  },
+  {
+    id: 'doc-9',
+    type: DocumentType.HR_POLICY,
+    status: DocumentStatus.ISSUED,
+    documentNumber: 'ເລກທີ 007/ຫກ',
+    sequenceNumber: 7,
+    officeCode: OFFICE_CODE,
+    year: CURRENT_YEAR,
+    orgNameLo: 'ບໍລິສັດ ສະຫວັນ ເອັສອາ ຕົວຢ່າງ ຈຳກັດ',
+    orgNameEn: 'SAVAN HR Sample Co., Ltd.',
+    locationLo: 'ນະຄອນຫຼວງວຽງຈັນ',
+    locationEn: 'Vientiane Capital',
+    date: '2026-12-01',
+    hasNationalHeader: true,
+    signerId: 'signer-1',
+    updatedAt: '2026-12-01T09:00:00Z',
+    createdAt: '2026-11-28T10:00:00Z',
+    title: 'ລະບຽບການພາຍໃນວ່າດ້ວຍການຄຸ້ມຄອງບຸກຄະລາກອນ ແລະ ນະໂຍບາຍການລາພັກ',
+    subject: 'ກຳນົດຫຼັກການເຮັດວຽກ, ວິໄນແຮງງານ ແລະ ສິດທິການລາພັກປະຈຳປີ 2026',
+    effectiveDate: '2026-12-01',
+    policyCode: 'HR-POL-2026-01',
+    policyVersion: 'v2.0',
+    policyScope: 'ພະນັກງານປະຈຳ, ພະນັກງານທົດລອງງານ ແລະ ຜູ້ບໍລິຫານທຸກພະແນກ (All full-time, probationary, and supervisory staff)',
+    references: [],
+    bodyParagraphs: [],
+    numberedItems: [],
+    legalBasis: [
+      'ອີງຕາມ ກົດໝາຍວ່າດ້ວຍແຮງງານ ສປປ ລາວ ສະບັບເລກທີ 43/ສພຊ (Lao Labour Law No. 43/NA);',
+      'ອີງຕາມ ດຳລັດວ່າດ້ວຍການປະຕິບັດນະໂຍບາຍປະກັນສັງຄົມ ແລະ ວັນພັກລັດຖະການ;',
+      'ອີງຕາມ ມະຕິຕົກລົງຂອງຄະນະອຳນວຍການ ບໍລິສັດ ສະຫວັນ ເອັສອາ ຕົວຢ່າງ ຈຳກັດ.',
+    ],
+    articles: [
+      {
+        id: 'hr-art-1',
+        text: 'ເວລາເຮັດວຽກປົກກະຕິ: ວັນຈັນ ເຖິງ ວັນສຸກ, ເວລາ 08:30–17:30 ໂມງ (ພັກທ່ຽງ 12:00–13:00 ໂມງ), ລວມ 40 ຊົ່ວໂມງຕໍ່ອາທິດ. ການເຂົ້າ-ອອກວຽກຕ້ອງບັນທຶກຜ່ານລະບົບຊີວະມິຕິ ຫຼື Geo-fence ໃນຂອບເຂດສຳນັກງານ.',
+      },
+      {
+        id: 'hr-art-2',
+        text: 'ວັນພັກປະຈຳປີ ແລະ ການຍົກຍອດ: ພະນັກງານທີ່ເຮັດວຽກຄົບ 12 ເດືອນ ມີສິດລາພັກປະຈຳປີໄດ້ 15 ວັນເຮັດວຽກ. ວັນລາທີ່ເຫຼືອສາມາດຍົກຍອດຂ້າມປີໄດ້ສູງສຸດ 5 ວັນ ແລະ ຕ້ອງນຳໃຊ້ກ່ອນວັນທີ 31/03 ຂອງປີຖັດໄປ.',
+      },
+      {
+        id: 'hr-art-3',
+        text: 'ຂັ້ນຕອນການຂໍອະນຸມັດລາພັກ: ການລາພັກປະຈຳປີ ຫຼື ລາກິດຕ້ອງຍື່ນຄຳຮ້ອງລ່ວງໜ້າຜ່ານລະບົບຢ່າງໜ້ອຍ 3 ວັນເຮັດວຽກ ເພື່ອໃຫ້ຫົວໜ້າສາຍງານ ແລະ ພະແນກ HR ພິຈາລະນາອະນຸມັດ.',
+      },
+      {
+        id: 'hr-art-4',
+        text: 'ການລາປ່ວຍ ແລະ ເອກະສານຢັ້ງຢືນ: ພະນັກງານຕ້ອງແຈ້ງຫົວໜ້າພະແນກກ່ອນ 09:00 ໂມງຂອງວັນລາປ່ວຍ. ຖ້າລາປ່ວຍຕິດຕໍ່ກັນເກີນ 2 ວັນເຮັດວຽກ ຕ້ອງແນບໃບຢັ້ງຢືນແພດຈາກໂຮງໝໍທີ່ໄດ້ຮັບອະນຸຍາດ.',
+      },
+      {
+        id: 'hr-art-5',
+        text: 'ລະບຽບວິໄນ ແລະ ການປັບປຸງ: ພະນັກງານທຸກຄົນຕ້ອງປະຕິບັດຕາມລະບຽບສະບັບນີ້ຢ່າງເຂັ້ມງວດ. ພະແນກ HR ຈະທົບທວນຕາຕະລາງວັນພັກລັດຖະການ ແລະ ກົດລະບຽບການລາປະຈຳປີຢ່າງໜ້ອຍປີລະ 1 ຄັ້ງ.',
+      },
+    ],
+    leavePolicyRules: [
+      {
+        id: 'lpr-1',
+        leaveType: 'ລາພັກປະຈຳປີ · Annual Leave',
+        entitlement: '15 ວັນເຮັດວຽກ / ປີ (15 working days / yr)',
+        carryOver: 'ຍົກຍອດໄດ້ສູງສຸດ 5 ວັນ, ໝົດກຳນົດ 31/03 (Max 5 days until 31 Mar)',
+        approvalNote: 'ແຈ້ງລ່ວງໜ້າ ≥ 3 ວັນ, ຫົວໜ້າສາຍງານອະນຸມັດ',
+      },
+      {
+        id: 'lpr-2',
+        leaveType: 'ລາປ່ວຍ · Sick Leave',
+        entitlement: '30 ວັນ / ປີ ໂດຍໄດ້ຮັບຄ່າຈ້າງ (30 paid days / yr)',
+        carryOver: 'ບໍ່ຍົກຍອດຂ້າມປີ (No carry-over)',
+        approvalNote: 'ແຈ້ງກ່ອນ 09:00 ໂມງ; ຕ້ອງມີໃບແພດຫາກເກີນ 2 ວັນ',
+      },
+      {
+        id: 'lpr-3',
+        leaveType: 'ລາກິດສ່ວນຕົວ · Personal Leave',
+        entitlement: '3 ວັນ / ປີ (3 paid days / yr)',
+        carryOver: 'ບໍ່ຍົກຍອດຂ້າມປີ (No carry-over)',
+        approvalNote: 'ແຈ້ງລ່ວງໜ້າ ≥ 2 ວັນ ແລະ ລະບຸຜູ້ຮັບຜິດຊອບວຽກແທນ',
+      },
+      {
+        id: 'lpr-4',
+        leaveType: 'ລາເກີດລູກ / ພັກລ້ຽງລູກ · Maternity & Paternity',
+        entitlement: '105 ວັນ (ແມ່) / 15 ວັນ (ພໍ່) ຕາມກົດໝາຍແຮງງານລາວ',
+        carryOver: 'ນຳໃຊ້ຕາມເຫດການ (Event-based statutory right)',
+        approvalNote: 'ແນບໃບຢັ້ງຢືນແພດ / ໃບຢັ້ງຢືນການເກີດ, HR ຢືນຢັນ',
+      },
+    ],
+    closing: 'ຂໍສະແດງຄວາມນັບຖືຢ່າງສູງ.',
+    copyTo: ['ຄະນະອຳນວຍການ', 'ຫົວໜ້າພະແນກທຸກພາກສ່ວນ', 'ພະນັກງານທັງໝົດ', 'ເກັບມ້ຽນ'],
     attendees: [],
     agenda: [],
     decisions: [],
@@ -459,6 +565,15 @@ export function validateDocumentRequiredFields(doc: OfficialDocument): string[] 
       if (!doc.attendees.some((a) => a.trim())) missing.push('attendees');
       if (!doc.agenda.some((a) => a.trim())) missing.push('agenda');
       break;
+    case DocumentType.HR_POLICY:
+      if (!doc.title?.trim()) missing.push('title');
+      if (!doc.effectiveDate?.trim()) missing.push('effectiveDate');
+      if (!doc.policyScope?.trim()) missing.push('policyScope');
+      if (!doc.articles.some((a) => a.text.trim())) missing.push('articles');
+      if (!doc.leavePolicyRules.some((r) => r.leaveType.trim() && r.entitlement.trim())) {
+        missing.push('leavePolicyRules');
+      }
+      break;
   }
   return missing;
 }
@@ -485,7 +600,12 @@ export async function createDraft(type: DocumentType): Promise<OfficialDocument>
     updatedAt: nowIso,
     createdAt: nowIso,
     to: type === DocumentType.LETTER || type === DocumentType.INVITATION ? '' : undefined,
-    subject: type === DocumentType.DECISION ? 'ວ່າດ້ວຍ ' : '',
+    subject:
+      type === DocumentType.DECISION
+        ? 'ວ່າດ້ວຍ '
+        : type === DocumentType.HR_POLICY
+          ? 'ກຳນົດຫຼັກການຄຸ້ມຄອງບຸກຄະລາກອນ ແລະ ສິດທິການລາພັກ'
+          : '',
     title:
       type === DocumentType.DECISION
         ? 'ຂໍ້ຕົກລົງ'
@@ -495,22 +615,61 @@ export async function createDraft(type: DocumentType): Promise<OfficialDocument>
             ? 'ບົດລາຍງານ'
             : type === DocumentType.MINUTES
               ? 'ບົດບັນທຶກກອງປະຊຸມ'
-              : '',
+              : type === DocumentType.HR_POLICY
+                ? 'ລະບຽບການພາຍໃນວ່າດ້ວຍການຄຸ້ມຄອງບຸກຄະລາກອນ ແລະ ນະໂຍບາຍການລາພັກ'
+                : '',
     references: [],
     bodyParagraphs: [''],
     numberedItems: [],
     closing: type === DocumentType.CERTIFICATE ? undefined : 'ຂໍສະແດງຄວາມນັບຖືຢ່າງສູງ.',
-    copyTo: ['ເກັບມ້ຽນ'],
-    legalBasis: type === DocumentType.DECISION ? ['ອີງຕາມ ກົດລະບຽບພາຍໃນຂອງບໍລິສັດ'] : [],
-    articles: type === DocumentType.DECISION ? [{ id: `art-${Date.now()}`, text: '' }] : [],
+    copyTo:
+      type === DocumentType.HR_POLICY
+        ? ['ຄະນະອຳນວຍການ', 'ພະນັກງານທັງໝົດ', 'ເກັບມ້ຽນ']
+        : ['ເກັບມ້ຽນ'],
+    legalBasis:
+      type === DocumentType.DECISION
+        ? ['ອີງຕາມ ກົດລະບຽບພາຍໃນຂອງບໍລິສັດ']
+        : type === DocumentType.HR_POLICY
+          ? [
+              'ອີງຕາມ ກົດໝາຍວ່າດ້ວຍແຮງງານ ສປປ ລາວ ສະບັບເລກທີ 43/ສພຊ;',
+              'ອີງຕາມ ກົດລະບຽບພາຍໃນຂອງບໍລິສັດ.',
+            ]
+          : [],
+    articles:
+      type === DocumentType.DECISION || type === DocumentType.HR_POLICY
+        ? [{ id: `art-${Date.now()}`, text: '' }]
+        : [],
     attendees: type === DocumentType.MINUTES ? [''] : [],
     agenda: type === DocumentType.MINUTES ? [''] : [],
     decisions: type === DocumentType.MINUTES ? [''] : [],
     actionItems: type === DocumentType.MINUTES ? [{ id: `ai-${Date.now()}`, who: '', what: '', byWhen: '' }] : [],
+    leavePolicyRules:
+      type === DocumentType.HR_POLICY
+        ? [
+            {
+              id: `lpr-${Date.now()}-1`,
+              leaveType: 'ລາພັກປະຈຳປີ · Annual Leave',
+              entitlement: '15 ວັນເຮັດວຽກ / ປີ',
+              carryOver: 'ຍົກຍອດໄດ້ສູງສຸດ 5 ວັນ (ເຖິງ 31/03)',
+              approvalNote: 'ແຈ້ງລ່ວງໜ້າ ≥ 3 ວັນເຮັດວຽກ',
+            },
+            {
+              id: `lpr-${Date.now()}-2`,
+              leaveType: 'ລາປ່ວຍ · Sick Leave',
+              entitlement: '30 ວັນ / ປີ',
+              carryOver: 'ບໍ່ຍົກຍອດຂ້າມປີ',
+              approvalNote: 'ແຈ້ງກ່ອນ 09:00; ໃບແພດຫາກ > 2 ວັນ',
+            },
+          ]
+        : [],
+    policyCode: type === DocumentType.HR_POLICY ? `HR-POL-${CURRENT_YEAR}` : undefined,
+    policyVersion: type === DocumentType.HR_POLICY ? 'v1.0' : undefined,
+    policyScope: type === DocumentType.HR_POLICY ? 'ພະນັກງານທຸກພາກສ່ວນພາຍໃນບໍລິສັດ' : undefined,
     eventDate: type === DocumentType.INVITATION ? today : undefined,
     eventTime: type === DocumentType.INVITATION ? '09:00' : undefined,
     eventPlace: type === DocumentType.INVITATION ? '' : undefined,
-    effectiveDate: type === DocumentType.NOTICE ? today : undefined,
+    effectiveDate:
+      type === DocumentType.NOTICE || type === DocumentType.HR_POLICY ? today : undefined,
     startDate: type === DocumentType.CERTIFICATE ? '2024-01-01' : undefined,
     endDate: type === DocumentType.CERTIFICATE ? today : undefined,
   };

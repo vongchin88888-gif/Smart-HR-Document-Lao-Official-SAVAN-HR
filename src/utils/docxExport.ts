@@ -136,7 +136,8 @@ export async function exportDocumentToWord(
   if (
     doc.type === DocumentType.LETTER ||
     doc.type === DocumentType.INVITATION ||
-    doc.type === DocumentType.DECISION
+    doc.type === DocumentType.DECISION ||
+    doc.type === DocumentType.HR_POLICY
   ) {
     children.push(
       new Paragraph({
@@ -328,6 +329,126 @@ export async function exportDocumentToWord(
           indent: { firstLine: convertMillimetersToTwip(12.5) },
           spacing: { after: 80 },
           children: [new TextRun({ text: doc.discussionSummary, size: BODY_SIZE, font: FONT_NAME })],
+        })
+      );
+    }
+  } else if (doc.type === DocumentType.HR_POLICY) {
+    children.push(
+      new Paragraph({
+        spacing: { after: 60 },
+        children: [
+          new TextRun({
+            text: `${t(lang, 'fieldPolicyCode')}: ${orConfirm(doc.policyCode)} | ${t(lang, 'fieldPolicyVersion')}: ${orConfirm(doc.policyVersion)} | ${t(lang, 'fieldEffectiveDate')}: ${formatDateDDMMYYYY(doc.effectiveDate, useBE)}`,
+            size: BODY_SIZE,
+            font: FONT_NAME,
+          }),
+        ],
+      }),
+      new Paragraph({
+        alignment: AlignmentType.BOTH,
+        spacing: { after: 80 },
+        children: [
+          new TextRun({ text: `${t(lang, 'fieldPolicyScope')}: `, bold: true, size: BODY_SIZE, font: FONT_NAME }),
+          new TextRun({ text: orConfirm(doc.policyScope), size: BODY_SIZE, font: FONT_NAME }),
+        ],
+      })
+    );
+
+    doc.legalBasis.filter(Boolean).forEach((b) => {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.BOTH,
+          indent: { firstLine: convertMillimetersToTwip(12.5) },
+          spacing: { after: 60 },
+          children: [new TextRun({ text: b, size: BODY_SIZE, font: FONT_NAME })],
+        })
+      );
+    });
+
+    doc.articles.forEach((art, idx) => {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.BOTH,
+          indent: { firstLine: convertMillimetersToTwip(12.5) },
+          spacing: { after: 80 },
+          children: [
+            new TextRun({
+              text: `${t(lang, 'articlePrefix')} ${idx + 1}: `,
+              bold: true,
+              size: BODY_SIZE,
+              font: FONT_NAME,
+            }),
+            new TextRun({ text: orConfirm(art.text), size: BODY_SIZE, font: FONT_NAME }),
+          ],
+        })
+      );
+    });
+
+    if (doc.leavePolicyRules.length > 0) {
+      children.push(
+        new Paragraph({
+          spacing: { before: 120, after: 80 },
+          children: [
+            new TextRun({
+              text: `${t(lang, 'fieldLeavePolicyTable')}:`,
+              bold: true,
+              size: BODY_SIZE,
+              font: FONT_NAME,
+            }),
+          ],
+        })
+      );
+
+      const headerRow = new TableRow({
+        children: [
+          t(lang, 'colLeaveCategory'),
+          t(lang, 'colEntitlement'),
+          t(lang, 'colCarryOverRule'),
+          t(lang, 'colApprovalRule'),
+        ].map(
+          (headerText) =>
+            new TableCell({
+              children: [
+                new Paragraph({
+                  children: [new TextRun({ text: headerText, bold: true, size: CC_SIZE, font: FONT_NAME })],
+                }),
+              ],
+            })
+        ),
+      });
+
+      const bodyRows = doc.leavePolicyRules.map(
+        (rule) =>
+          new TableRow({
+            children: [
+              orConfirm(rule.leaveType),
+              orConfirm(rule.entitlement),
+              orConfirm(rule.carryOver),
+              orConfirm(rule.approvalNote),
+            ].map(
+              (cellText, cellIdx) =>
+                new TableCell({
+                  children: [
+                    new Paragraph({
+                      children: [
+                        new TextRun({
+                          text: cellText,
+                          bold: cellIdx === 0,
+                          size: CC_SIZE,
+                          font: FONT_NAME,
+                        }),
+                      ],
+                    }),
+                  ],
+                })
+            ),
+          })
+      );
+
+      children.push(
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: [headerRow, ...bodyRows],
         })
       );
     }

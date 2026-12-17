@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Check, Plus, Settings2, Trash2 } from 'lucide-react';
+import { Calendar, Check, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import { t } from '../../i18n/dictionary';
 import {
   getAdminAuditLog,
   getHrSettings,
   ROLE_USER_PROFILE,
   saveCustomHolidays,
-  saveLeaveCarryOverRules,
 } from '../../services/hr';
+import { HrSettingsModal, HrSettingsModalTab } from './HrSettingsModal';
 import {
   AdminAuditEntry,
   Language,
@@ -42,10 +42,6 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   onToggleOffline,
 }) => {
   const [customHolidays, setCustomHolidays] = useState<LunarHoliday[]>([]);
-  const [newHolidayDate, setNewHolidayDate] = useState('2027-02-16');
-  const [newHolidayNameLo, setNewHolidayNameLo] = useState('');
-  const [newHolidayNameEn, setNewHolidayNameEn] = useState('');
-  const [holidayError, setHolidayError] = useState<string | null>(null);
   const [holidaySaved, setHolidaySaved] = useState(false);
 
   const [carryOver, setCarryOver] = useState<LeaveCarryOverRules>({
@@ -56,8 +52,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     forfeitUnused: true,
     proRataForNewHires: false,
   });
-  const [carryOverError, setCarryOverError] = useState<string | null>(null);
   const [carryOverSaved, setCarryOverSaved] = useState(false);
+
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [settingsModalTab, setSettingsModalTab] = useState<HrSettingsModalTab>('HOLIDAY');
+  const [editingHoliday, setEditingHoliday] = useState<LunarHoliday | null>(null);
 
   const [auditLogs, setAuditLogs] = useState<AdminAuditEntry[]>([]);
   const [viewMode, setViewMode] = useState<ViewStateMode>('normal');
@@ -80,37 +79,22 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     return <NoPermissionState lang={lang} />;
   }
 
-  const handleAddHoliday = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setHolidayError(null);
-    if (!newHolidayDate || !newHolidayNameLo.trim()) {
-      setHolidayError(t(lang, 'holidayRequiredError'));
-      return;
-    }
-    const isFixed = FIXED_LAO_HOLIDAYS.some((h) => newHolidayDate.endsWith(h.monthDay));
-    const isDup = customHolidays.some((h) => h.date === newHolidayDate);
-    if (isFixed || isDup) {
-      setHolidayError(t(lang, 'holidayDuplicateError'));
-      return;
-    }
+  const openHolidayAddModal = () => {
+    setEditingHoliday(null);
+    setSettingsModalTab('HOLIDAY');
+    setSettingsModalOpen(true);
+  };
 
-    const updated = [
-      ...customHolidays,
-      {
-        id: `lh-${Date.now()}`,
-        date: newHolidayDate,
-        nameLo: newHolidayNameLo.trim(),
-        nameEn: newHolidayNameEn.trim() || newHolidayNameLo.trim(),
-      },
-    ].sort((a, b) => a.date.localeCompare(b.date));
+  const openHolidayEditModal = (holiday: LunarHoliday) => {
+    setEditingHoliday(holiday);
+    setSettingsModalTab('HOLIDAY');
+    setSettingsModalOpen(true);
+  };
 
-    const saved = await saveCustomHolidays(updated, role);
-    setCustomHolidays(saved);
-    setAuditLogs(await getAdminAuditLog());
-    setNewHolidayNameLo('');
-    setNewHolidayNameEn('');
-    setHolidaySaved(true);
-    setTimeout(() => setHolidaySaved(false), 2200);
+  const openCarryOverModal = () => {
+    setEditingHoliday(null);
+    setSettingsModalTab('CARRY_OVER');
+    setSettingsModalOpen(true);
   };
 
   const handleRemoveHoliday = async (id: string) => {
@@ -122,18 +106,18 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     setTimeout(() => setHolidaySaved(false), 2200);
   };
 
-  const handleSaveCarryOver = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCarryOverError(null);
-    try {
-      const saved = await saveLeaveCarryOverRules(carryOver, role);
-      setCarryOver(saved);
-      setAuditLogs(await getAdminAuditLog());
-      setCarryOverSaved(true);
-      setTimeout(() => setCarryOverSaved(false), 2200);
-    } catch {
-      setCarryOverError(t(lang, 'maxDaysRangeError'));
-    }
+  const handleHolidaysSaved = async (updated: LunarHoliday[]) => {
+    setCustomHolidays(updated);
+    setAuditLogs(await getAdminAuditLog());
+    setHolidaySaved(true);
+    setTimeout(() => setHolidaySaved(false), 2200);
+  };
+
+  const handleCarryOverSaved = async (updated: LeaveCarryOverRules) => {
+    setCarryOver(updated);
+    setAuditLogs(await getAdminAuditLog());
+    setCarryOverSaved(true);
+    setTimeout(() => setCarryOverSaved(false), 2200);
   };
 
   const effectiveMode: ViewStateMode = loading ? 'loading' : viewMode;
@@ -148,7 +132,19 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
               ? t(lang, 'hrNavAdminAudit')
               : t(lang, 'adminSettingsTitle')}
         </h1>
-        <DemoStateToolbar lang={lang} mode={viewMode} onChange={setViewMode} />
+        <div className="flex flex-wrap items-center gap-2">
+          {section === 'admin_settings' && (
+            <button
+              type="button"
+              onClick={openHolidayAddModal}
+              className="px-3.5 py-2 text-xs font-semibold rounded-md bg-[#0F7C80] text-white hover:bg-[#0c6569] inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              <span>{t(lang, 'configureSettingsModalBtn')}</span>
+            </button>
+          )}
+          <DemoStateToolbar lang={lang} mode={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
       {effectiveMode === 'loading' && <LoadingState lang={lang} />}
@@ -212,7 +208,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         <div className="space-y-6">
           {/* 1. Custom Lao Public Holiday Schedule */}
           <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-base font-semibold text-[#0B2A4A] flex items-center gap-2 lao-prose">
                   <Calendar className="w-4 h-4 text-[#0F7C80]" />
@@ -222,12 +218,22 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   {t(lang, 'holidayScheduleDesc')}
                 </p>
               </div>
-              {holidaySaved && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#2E9E5B]">
-                  <Check className="w-3.5 h-3.5" />
-                  {t(lang, 'savedIndicator')}
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {holidaySaved && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#2E9E5B]">
+                    <Check className="w-3.5 h-3.5" />
+                    {t(lang, 'savedIndicator')}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={openHolidayAddModal}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-md bg-[#0F7C80] text-white hover:bg-[#0c6569] inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'addLunarHoliday')}</span>
+                </button>
+              </div>
             </div>
 
             {/* Fixed Statutory Lao Holidays (read-only reference) */}
@@ -282,15 +288,27 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                           </td>
                           <td className="px-3 py-2.5 text-slate-900 lao-prose">{h.nameLo}</td>
                           <td className="px-3 py-2.5 text-slate-700">{h.nameEn}</td>
-                          <td className="px-3 py-2.5 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveHoliday(h.id)}
-                              className="p-1 text-slate-400 hover:text-[#C62828]"
-                              aria-label={t(lang, 'remove')}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openHolidayEditModal(h)}
+                                className="p-1.5 rounded text-slate-500 hover:text-[#0F7C80] hover:bg-slate-100"
+                                aria-label={t(lang, 'editLabel')}
+                                title={t(lang, 'editLabel')}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveHoliday(h.id)}
+                                className="p-1.5 rounded text-slate-400 hover:text-[#C62828] hover:bg-red-50"
+                                aria-label={t(lang, 'remove')}
+                                title={t(lang, 'remove')}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -298,68 +316,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   </tbody>
                 </table>
               </div>
-
-              {/* Add Custom Holiday Form */}
-              <form
-                onSubmit={handleAddHoliday}
-                className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-1 items-end"
-              >
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t(lang, 'holidayDateLabel')}
-                  </label>
-                  <input
-                    type="date"
-                    value={newHolidayDate}
-                    onChange={(e) => {
-                      setNewHolidayDate(e.target.value);
-                      setHolidayError(null);
-                    }}
-                    className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t(lang, 'holidayNameLoLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    value={newHolidayNameLo}
-                    onChange={(e) => {
-                      setNewHolidayNameLo(e.target.value);
-                      setHolidayError(null);
-                    }}
-                    placeholder={t(lang, 'holidayNameLoLabel')}
-                    className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t(lang, 'holidayNameEnLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    value={newHolidayNameEn}
-                    onChange={(e) => setNewHolidayNameEn(e.target.value)}
-                    placeholder={t(lang, 'holidayNameEnLabel')}
-                    className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-semibold rounded-md bg-[#0F7C80] text-white hover:bg-[#0c6569] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  {t(lang, 'addLunarHoliday')}
-                </button>
-              </form>
-              {holidayError && <p className="text-xs text-[#C62828]">{holidayError}</p>}
             </div>
           </section>
 
-          {/* 2. Annual Leave Carry-Over Rules */}
+          {/* 2. Annual Leave Carry-Over Rules Summary + Modal Trigger */}
           <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-base font-semibold text-[#0B2A4A] flex items-center gap-2 lao-prose">
                   <Settings2 className="w-4 h-4 text-[#0F7C80]" />
@@ -369,117 +331,66 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   {t(lang, 'leaveCarryOverDesc')}
                 </p>
               </div>
-              {carryOverSaved && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#2E9E5B]">
-                  <Check className="w-3.5 h-3.5" />
-                  {t(lang, 'savedIndicator')}
-                </span>
-              )}
-            </div>
-
-            <form onSubmit={handleSaveCarryOver} className="space-y-4 text-sm">
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={carryOver.enabled}
-                  onChange={(e) => setCarryOver({ ...carryOver, enabled: e.target.checked })}
-                  className="rounded border-slate-300"
-                />
-                <span className="font-medium text-slate-800 lao-prose">
-                  {t(lang, 'enableCarryOverLabel')}
-                </span>
-              </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t(lang, 'maxCarryOverDaysLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={30}
-                    disabled={!carryOver.enabled}
-                    value={carryOver.maxCarryOverDays}
-                    onChange={(e) => {
-                      setCarryOver({
-                        ...carryOver,
-                        maxCarryOverDays: parseInt(e.target.value || '0', 10),
-                      });
-                      setCarryOverError(null);
-                    }}
-                    className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm tabular-nums disabled:bg-slate-50"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t(lang, 'carryOverExpiryLabel')}
-                  </label>
-                  <input
-                    type="date"
-                    disabled={!carryOver.enabled}
-                    value={carryOver.expiryCutoffDate}
-                    onChange={(e) =>
-                      setCarryOver({ ...carryOver, expiryCutoffDate: e.target.value })
-                    }
-                    className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm disabled:bg-slate-50"
-                  />
-                  <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                    {formatDateDDMMYYYY(carryOver.expiryCutoffDate, useBE)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-1">
-                <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
-                  <input
-                    type="checkbox"
-                    disabled={!carryOver.enabled}
-                    checked={carryOver.requireManagerApproval}
-                    onChange={(e) =>
-                      setCarryOver({ ...carryOver, requireManagerApproval: e.target.checked })
-                    }
-                  />
-                  <span className="lao-prose">{t(lang, 'requireManagerApprovalLabel')}</span>
-                </label>
-
-                <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
-                  <input
-                    type="checkbox"
-                    disabled={!carryOver.enabled}
-                    checked={carryOver.forfeitUnused}
-                    onChange={(e) =>
-                      setCarryOver({ ...carryOver, forfeitUnused: e.target.checked })
-                    }
-                  />
-                  <span className="lao-prose">{t(lang, 'forfeitUnusedLabel')}</span>
-                </label>
-
-                <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
-                  <input
-                    type="checkbox"
-                    disabled={!carryOver.enabled}
-                    checked={carryOver.proRataForNewHires}
-                    onChange={(e) =>
-                      setCarryOver({ ...carryOver, proRataForNewHires: e.target.checked })
-                    }
-                  />
-                  <span className="lao-prose">{t(lang, 'proRataNewHireLabel')}</span>
-                </label>
-              </div>
-
-              {carryOverError && <p className="text-xs text-[#C62828]">{carryOverError}</p>}
-
-              <div className="pt-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {carryOverSaved && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#2E9E5B]">
+                    <Check className="w-3.5 h-3.5" />
+                    {t(lang, 'savedIndicator')}
+                  </span>
+                )}
                 <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-semibold rounded-md bg-[#0B2A4A] text-white hover:bg-[#09213a]"
+                  type="button"
+                  onClick={openCarryOverModal}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-md border border-[#0B2A4A] text-[#0B2A4A] bg-white hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  {t(lang, 'saveSettingsBtn')}
+                  <Pencil className="w-3.5 h-3.5 text-[#0F7C80]" />
+                  <span>{t(lang, 'editCarryOverBtn')}</span>
                 </button>
               </div>
-            </form>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+              <div className="border border-slate-200 rounded-md p-3 bg-slate-50/60">
+                <p className="text-xs text-slate-500 lao-prose">{t(lang, 'enableCarryOverLabel')}</p>
+                <p
+                  className={`font-semibold mt-1 ${
+                    carryOver.enabled ? 'text-[#2E9E5B]' : 'text-slate-500'
+                  }`}
+                >
+                  {carryOver.enabled ? t(lang, 'enabledLabel') : t(lang, 'disabledLabel')}
+                </p>
+              </div>
+              <div className="border border-slate-200 rounded-md p-3 bg-slate-50/60">
+                <p className="text-xs text-slate-500 lao-prose">{t(lang, 'maxCarryOverDaysLabel')}</p>
+                <p className="font-bold text-[#0B2A4A] tabular-nums mt-1">
+                  {carryOver.maxCarryOverDays} {t(lang, 'daysUnit')}
+                </p>
+              </div>
+              <div className="border border-slate-200 rounded-md p-3 bg-slate-50/60">
+                <p className="text-xs text-slate-500 lao-prose">{t(lang, 'carryOverExpiryLabel')}</p>
+                <p className="font-semibold text-[#0F7C80] font-mono-num mt-1">
+                  {formatDateDDMMYYYY(carryOver.expiryCutoffDate, useBE)}
+                </p>
+              </div>
+              <div className="border border-slate-200 rounded-md p-3 bg-slate-50/60">
+                <p className="text-xs text-slate-500 lao-prose">{t(lang, 'requireManagerApprovalLabel')}</p>
+                <p className="font-semibold text-slate-800 mt-1">
+                  {carryOver.requireManagerApproval ? t(lang, 'yesLabel') : t(lang, 'noLabel')}
+                </p>
+              </div>
+              <div className="border border-slate-200 rounded-md p-3 bg-slate-50/60">
+                <p className="text-xs text-slate-500 lao-prose">{t(lang, 'forfeitUnusedLabel')}</p>
+                <p className="font-semibold text-slate-800 mt-1">
+                  {carryOver.forfeitUnused ? t(lang, 'yesLabel') : t(lang, 'noLabel')}
+                </p>
+              </div>
+              <div className="border border-slate-200 rounded-md p-3 bg-slate-50/60">
+                <p className="text-xs text-slate-500 lao-prose">{t(lang, 'proRataNewHireLabel')}</p>
+                <p className="font-semibold text-slate-800 mt-1">
+                  {carryOver.proRataForNewHires ? t(lang, 'yesLabel') : t(lang, 'noLabel')}
+                </p>
+              </div>
+            </div>
           </section>
 
           {/* 3. Offline Debug Setting */}
@@ -502,6 +413,19 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           </section>
         </div>
       )}
+      <HrSettingsModal
+        isOpen={settingsModalOpen}
+        lang={lang}
+        useBE={useBE}
+        role={role}
+        initialTab={settingsModalTab}
+        editingHoliday={editingHoliday}
+        customHolidays={customHolidays}
+        carryOverRules={carryOver}
+        onClose={() => setSettingsModalOpen(false)}
+        onHolidaysSaved={handleHolidaysSaved}
+        onCarryOverSaved={handleCarryOverSaved}
+      />
     </div>
   );
 };
