@@ -31,8 +31,10 @@ import {
   EmployeeLeaveBalanceSummary,
   HrScreen,
   Language,
+  LeaveCategory,
 } from '../../types';
 import { downloadCsv, formatDateDDMMYYYY, formatKip } from '../../utils/format';
+import { LeaveRequestModal } from './LeaveRequestModal';
 
 interface EmployeeHomeScreenProps {
   lang: Language;
@@ -66,6 +68,9 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
   const [logs, setLogs] = useState<AttendanceLogEntry[]>([]);
   const [leaveSummary, setLeaveSummary] = useState<EmployeeLeaveBalanceSummary | null>(null);
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leaveModalCategory, setLeaveModalCategory] = useState<LeaveCategory>('ANNUAL');
+  const [quickLeaveNotice, setQuickLeaveNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -200,10 +205,28 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
     );
   };
 
+  const openLeaveModal = (category: LeaveCategory = 'ANNUAL') => {
+    setLeaveModalCategory(category);
+    setLeaveModalOpen(true);
+  };
+
+  const handleQuickModalSubmitted = async () => {
+    setLeaveSummary(await getEmployeeLeaveBalances(employeeId));
+    setLeaveModalOpen(false);
+    setQuickLeaveNotice(t(lang, 'leaveQuickSubmitSuccess'));
+    setTimeout(() => setQuickLeaveNotice(null), 5000);
+  };
+
   const handleLeaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leaveReason.trim()) return;
-    await createLeaveRequest(leaveReason, leaveReason);
+    await createLeaveRequest({
+      employeeId,
+      leaveCategory: 'ANNUAL',
+      days: 1,
+      detailsLo: leaveReason.trim(),
+      detailsEn: leaveReason.trim(),
+    });
     setLeaveSummary(await getEmployeeLeaveBalances(employeeId));
     setLeaveReason('');
     setLeaveSubmitted(true);
@@ -218,16 +241,26 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
         <>
           <h1 className="text-xl font-bold text-[#0B2A4A] lao-prose">{t(lang, 'empHomeHeading')}</h1>
 
-          {/* Primary Check-in Action (>=44px touch target) */}
+          {/* Primary Quick Actions (>=44px touch target) */}
           <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
-            <button
-              type="button"
-              onClick={() => handlePunch('CHECK_IN')}
-              className="w-full min-h-[48px] px-5 py-3 rounded-lg bg-[#0F7C80] text-white font-semibold text-base hover:bg-[#0c6569] transition-colors flex items-center justify-center gap-2"
-            >
-              <Clock className="w-5 h-5" />
-              <span>{t(lang, 'checkInButton')}</span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handlePunch('CHECK_IN')}
+                className="w-full min-h-[48px] px-5 py-3 rounded-lg bg-[#0F7C80] text-white font-semibold text-base hover:bg-[#0c6569] transition-colors flex items-center justify-center gap-2"
+              >
+                <Clock className="w-5 h-5" />
+                <span>{t(lang, 'checkInButton')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openLeaveModal('ANNUAL')}
+                className="w-full min-h-[48px] px-5 py-3 rounded-lg border border-[#0B2A4A] bg-white text-[#0B2A4A] font-semibold text-base hover:bg-slate-50 transition-colors flex items-center justify-center gap-2"
+              >
+                <Calendar className="w-5 h-5 text-[#0F7C80]" />
+                <span>{t(lang, 'requestLeaveButton')}</span>
+              </button>
+            </div>
 
             {checkedInTime && (
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm pt-1">
@@ -241,6 +274,22 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
                     {t(lang, 'pendingSyncBadge')}
                   </span>
                 )}
+              </div>
+            )}
+
+            {quickLeaveNotice && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm pt-1 border-t border-slate-100">
+                <span className="text-[#2E9E5B] font-medium inline-flex items-center gap-1.5 lao-prose">
+                  <CheckCircle className="w-4 h-4 shrink-0" />
+                  {quickLeaveNotice}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigateHr('requests')}
+                  className="text-xs font-semibold text-[#0F7C80] hover:underline whitespace-nowrap"
+                >
+                  {t(lang, 'viewMyRequestsBtn')}
+                </button>
               </div>
             )}
           </div>
@@ -264,7 +313,7 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() => onNavigateHr('leave')}
+                    onClick={() => openLeaveModal('ANNUAL')}
                     className="font-semibold text-[#0F7C80] hover:underline whitespace-nowrap"
                   >
                     {t(lang, 'requestLeaveButton')}
@@ -304,9 +353,11 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
                       : 0;
 
                   return (
-                    <div
+                    <button
                       key={item.type}
-                      className="border border-slate-200 rounded-md p-3 bg-slate-50/50 space-y-2"
+                      type="button"
+                      onClick={() => openLeaveModal(item.type)}
+                      className="text-left border border-slate-200 hover:border-[#0F7C80] rounded-md p-3 bg-slate-50/50 hover:bg-teal-50/20 transition-colors space-y-2 cursor-pointer"
                     >
                       <p className="text-xs font-medium text-slate-600 lao-prose">{label}</p>
                       <div className="flex items-baseline gap-1.5">
@@ -347,7 +398,7 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
                           </>
                         )}
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -732,6 +783,17 @@ export const EmployeeHomeScreen: React.FC<EmployeeHomeScreenProps> = ({
           <span>{lang === 'lo' ? 'ໂປຣໄຟລ໌' : 'Profile'}</span>
         </button>
       </nav>
+
+      <LeaveRequestModal
+        isOpen={leaveModalOpen}
+        lang={lang}
+        useBE={useBE}
+        employeeId={employeeId}
+        initialCategory={leaveModalCategory}
+        leaveSummary={leaveSummary}
+        onClose={() => setLeaveModalOpen(false)}
+        onSubmitted={handleQuickModalSubmitted}
+      />
     </div>
   );
 };

@@ -10,6 +10,7 @@ import {
   EmployeeLeaveBalanceSummary,
   EmployeeStatus,
   LeaveCarryOverRules,
+  LeaveCategory,
   LunarHoliday,
   OrgChartNode,
   OrgNodeRoleLevel,
@@ -393,6 +394,8 @@ let approvalsStore: ApprovalRequest[] = [
   {
     id: 'req-1',
     type: RequestType.LEAVE,
+    leaveCategory: 'ANNUAL',
+    leaveDays: 2,
     requesterId: 'emp-1',
     requesterNameLo: 'ທ້າວ ສົມຊາຍ ຕົວຢ່າງ',
     requesterNameEn: 'Mr. Somxay Sample',
@@ -898,28 +901,57 @@ export async function actOnApproval(
   return { ...updated };
 }
 
-export async function createLeaveRequest(detailsLo: string, detailsEn: string): Promise<ApprovalRequest> {
-  const emp = ROLE_USER_PROFILE[UserRole.EMPLOYEE];
+export interface CreateLeaveRequestOptions {
+  employeeId?: string;
+  leaveCategory?: LeaveCategory;
+  startDate?: string;
+  endDate?: string;
+  days?: number;
+  detailsLo: string;
+  detailsEn: string;
+}
+
+export async function createLeaveRequest(
+  detailsLoOrOpts: string | CreateLeaveRequestOptions,
+  detailsEnArg?: string
+): Promise<ApprovalRequest> {
+  const opts: CreateLeaveRequestOptions =
+    typeof detailsLoOrOpts === 'string'
+      ? { detailsLo: detailsLoOrOpts, detailsEn: detailsEnArg ?? detailsLoOrOpts }
+      : detailsLoOrOpts;
+
+  const targetEmpId = opts.employeeId ?? ROLE_USER_PROFILE[UserRole.EMPLOYEE].employeeId;
+  const empRecord = employeesStore.find((e) => e.id === targetEmpId);
+  const supRecord = empRecord?.managerId
+    ? employeesStore.find((e) => e.id === empRecord.managerId)
+    : undefined;
+
+  const fallbackEmp = ROLE_USER_PROFILE[UserRole.EMPLOYEE];
+  const requesterNameLo = empRecord?.nameLo ?? fallbackEmp.nameLo;
+  const requesterNameEn = empRecord?.nameEn ?? fallbackEmp.nameEn;
+
   const newReq: ApprovalRequest = {
     id: `req-${Date.now()}`,
     type: RequestType.LEAVE,
-    requesterId: emp.employeeId,
-    requesterNameLo: emp.nameLo,
-    requesterNameEn: emp.nameEn,
+    leaveCategory: opts.leaveCategory ?? 'ANNUAL',
+    leaveDays: opts.days ?? 1,
+    requesterId: targetEmpId,
+    requesterNameLo,
+    requesterNameEn,
     requesterRole: UserRole.EMPLOYEE,
     submittedDate: '2026-12-16',
     slaRemainingHours: 16,
-    currentApproverLo: 'ທ່ານ ນາງ ບຸນມີ ຕົວຢ່າງ',
-    currentApproverEn: 'Ms. Bounmy Sample',
+    currentApproverLo: supRecord?.nameLo ?? 'ທ່ານ ນາງ ບຸນມີ ຕົວຢ່າງ',
+    currentApproverEn: supRecord?.nameEn ?? 'Ms. Bounmy Sample',
     status: ApprovalStatus.PENDING,
-    detailsLo,
-    detailsEn,
+    detailsLo: opts.detailsLo,
+    detailsEn: opts.detailsEn,
     timeline: [
       {
         id: `tl-${Date.now()}`,
         date: '2026-12-16 15:00',
-        actorLo: emp.nameLo,
-        actorEn: emp.nameEn,
+        actorLo: requesterNameLo,
+        actorEn: requesterNameEn,
         statusLabelLo: 'ສົ່ງຄຳຮ້ອງໃໝ່',
         statusLabelEn: 'Submitted',
       },
@@ -1430,12 +1462,17 @@ export async function getEmployeeLeaveBalances(
     ? Math.min(2, leaveCarryOverRulesStore.maxCarryOverDays)
     : 0;
 
-  const pendingLeaveRequests = approvalsStore.filter(
+  const pendingRequests = approvalsStore.filter(
     (req) =>
       req.requesterId === employeeId &&
       req.type === RequestType.LEAVE &&
       req.status === ApprovalStatus.PENDING
-  ).length;
+  );
+
+  const sumPending = (cat: LeaveCategory) =>
+    pendingRequests
+      .filter((r) => (r.leaveCategory ?? 'ANNUAL') === cat)
+      .reduce((sum, r) => sum + (r.leaveDays ?? 1), 0);
 
   const annualEntitled = 15 + carryOverBonus;
   const annualUsed = 3 + carryOverBonus;
@@ -1455,7 +1492,7 @@ export async function getEmployeeLeaveBalances(
       remainingDays: annualRemaining,
       entitledDays: annualEntitled,
       usedDays: annualUsed,
-      pendingDays: pendingLeaveRequests * 2,
+      pendingDays: sumPending('ANNUAL'),
       carryOverDays: carryOverBonus,
     },
     {
@@ -1463,7 +1500,7 @@ export async function getEmployeeLeaveBalances(
       remainingDays: sickRemaining,
       entitledDays: sickEntitled,
       usedDays: sickUsed,
-      pendingDays: 0,
+      pendingDays: sumPending('SICK'),
       carryOverDays: 0,
     },
     {
@@ -1471,7 +1508,7 @@ export async function getEmployeeLeaveBalances(
       remainingDays: personalRemaining,
       entitledDays: personalEntitled,
       usedDays: personalUsed,
-      pendingDays: 0,
+      pendingDays: sumPending('PERSONAL'),
       carryOverDays: 0,
     },
   ];

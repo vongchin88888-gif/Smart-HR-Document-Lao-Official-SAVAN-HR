@@ -222,9 +222,13 @@ export interface ApprovalTimelineStep {
   note?: string;
 }
 
+export type LeaveCategory = 'ANNUAL' | 'SICK' | 'PERSONAL';
+
 export interface ApprovalRequest {
   id: string;
   type: RequestType;
+  leaveCategory?: LeaveCategory;
+  leaveDays?: number;
   requesterId: string;
   requesterNameLo: string;
   requesterNameEn: string;
@@ -398,7 +402,7 @@ export interface OrgChartNode {
 }
 
 export interface LeaveBalanceItem {
-  type: 'ANNUAL' | 'SICK' | 'PERSONAL';
+  type: LeaveCategory;
   remainingDays: number;
   entitledDays: number;
   usedDays: number;

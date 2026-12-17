@@ -449,6 +449,20 @@ const lo = {
   leaveUsedLabel: 'ໃຊ້ແລ້ວ',
   leavePendingLabel: 'ລໍຖ້າອະນຸມັດ',
   leaveCarryOverIncluded: 'ລວມຍອດຍົກມາ',
+  leaveModalTitle: 'ສົ່ງຄຳຮ້ອງຂໍລາພັກດ່ວນ',
+  leaveModalSubtitle: 'ເລືອກປະເພດການລາ, ວັນທີ ແລະ ລະບຸເຫດຜົນ',
+  leaveTypeLabel: 'ປະເພດການລາ',
+  leaveStartDateLabel: 'ວັນທີເລີ່ມລາ',
+  leaveEndDateLabel: 'ວັນທີສິ້ນສຸດ',
+  leaveDurationLabel: 'ຈຳນວນວັນເຮັດວຽກທີ່ຂໍລາ',
+  leaveReasonLabel: 'ເຫດຜົນການລາ',
+  leaveReasonPlaceholder: 'ລະບຸເຫດຜົນ ຫຼື ຂໍ້ມູນຜູ້ຮັບຜິດຊອບວຽກແທນ...',
+  leaveDateOrderError: 'ວັນທີສິ້ນສຸດຕ້ອງບໍ່ກ່ອນວັນທີເລີ່ມລາ',
+  leaveInsufficientBalanceError: 'ຈຳນວນວັນຂໍລາເກີນຍອດຄົງເຫຼືອ',
+  leaveQuickSubmitSuccess: 'ສົ່ງຄຳຮ້ອງຂໍລາພັກສຳເລັດແລ້ວ (ລໍຖ້າອະນຸມັດ)',
+  viewMyRequestsBtn: 'ເບິ່ງຄຳຮ້ອງຂອງຂ້ອຍ',
+  leaveAvailableLabel: 'ຄົງເຫຼືອ',
+  leaveNonWorkingDayWarning: 'ຊ່ວງວັນທີທີ່ເລືອກກົງກັບວັນພັກທ້າຍອາທິດ ຫຼື ວັນພັກລັດຖະການ (0 ມື້ເຮັດວຽກ)',
 };
 
 const en: Record<keyof typeof lo, string> = {
@@ -900,6 +914,20 @@ const en: Record<keyof typeof lo, string> = {
   leaveUsedLabel: 'Used',
   leavePendingLabel: 'Pending',
   leaveCarryOverIncluded: 'Incl. carry-over',
+  leaveModalTitle: 'Quick Leave Request',
+  leaveModalSubtitle: 'Select leave type, dates, and enter a reason',
+  leaveTypeLabel: 'Leave Type',
+  leaveStartDateLabel: 'Start Date',
+  leaveEndDateLabel: 'End Date',
+  leaveDurationLabel: 'Requested Working Days',
+  leaveReasonLabel: 'Reason for Leave',
+  leaveReasonPlaceholder: 'Enter reason or handover details...',
+  leaveDateOrderError: 'End date cannot be earlier than start date',
+  leaveInsufficientBalanceError: 'Requested days exceed remaining balance',
+  leaveQuickSubmitSuccess: 'Leave request submitted and routed for approval',
+  viewMyRequestsBtn: 'View My Requests',
+  leaveAvailableLabel: 'Available',
+  leaveNonWorkingDayWarning: 'Selected dates fall entirely on weekends or public holidays (0 working days)',
 };
 
 export type DictionaryKey = keyof typeof lo;
