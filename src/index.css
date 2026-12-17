@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Phetsarath OT", "Noto Sans Lao", "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --brand-teal: #0F7C80;
+    --brand-navy: #0B2A4A;
+    --status-amber: #B7791F;
+    --status-green: #2E9E5B;
+    --status-red: #C62828;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.65;
+    color: #1e293b;
+    background-color: #f8fafc;
+    overflow-x: hidden;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Lao text helper ensuring >= 1.6 line-height and no ellipsis truncation on Lao names */
+.lao-prose {
+  line-height: 1.65;
+}
+
+.lao-name {
+  line-height: 1.6;
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* Official A4 Sheet Styling */
+.a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 20mm 20mm 20mm 30mm;
+  background: #ffffff;
+  color: #111827;
+  font-family: "Phetsarath OT", "Noto Sans Lao", "Plus Jakarta Sans", sans-serif;
+  font-size: 12pt;
+  line-height: 1.15;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.a4-sheet-title {
+  font-size: 14pt;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.a4-indent {
+  text-indent: 1.25cm;
+}
+
+.a4-list-indent {
+  padding-left: 1cm;
+}
+
+/* Print Rules */
+@page {
+  size: A4;
+  margin: 20mm 20mm 20mm 30mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+
+  .a4-sheet {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .a4-watermark {
+    position: fixed;
+    top: 42%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-34deg);
+    opacity: 0.14 !important;
+  }
+
+  .print-payslip-page {
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    page-break-after: avoid;
+  }
+
+  .print-report-page {
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .print-report-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    border-top: 1px solid #cbd5e1;
+    padding-top: 6px;
+    font-size: 9pt;
+    color: #475569;
+    display: flex !important;
+    justify-content: space-between;
+  }
+}
