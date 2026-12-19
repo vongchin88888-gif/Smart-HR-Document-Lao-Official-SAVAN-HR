@@ -1,0 +1,8 @@
+{
+  "name": "Smart HR-Lao · SAVAN HR",
+  "description": "Smart HR-Lao prototype for Lao Official Documents, HR Operations, Approvals, and Payroll Run.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

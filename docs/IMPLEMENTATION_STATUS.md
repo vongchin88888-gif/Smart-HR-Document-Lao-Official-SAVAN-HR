@@ -1,7 +1,7 @@
 # Implementation Status & Phase 0 Discovery Audit
 
-**Last Updated**: 2026-12-17  
-**Current Phase**: **Phase 0 — Discovery, Architecture Audit & Foundation Planning**  
+**Last Updated**: 2026-12-18  
+**Current Phase**: **Phase 0 — Discovery, Architecture Audit & Baseline Hardening Complete (Awaiting DB/Auth Choice for Backend Scaffold)**  
 **Overall Runtime Mode**: Frontend Interactive Prototype (Client-side in-memory stores; no backend server or database provisioned yet)
 
 ---
@@ -12,8 +12,10 @@
 - `/package.json`: React `19.0.1`, React DOM `19.0.1`, Vite `8.3.0`, TypeScript `7.0.2`, Tailwind CSS v4 (`@tailwindcss/vite` `4.3.3`), `lucide-react` `0.546.0`, `recharts` `3.11.3`, `docx` `9.17.0`, `@vis.gl/react-google-maps` `1.10.2`, `express` `4.21.2` (installed, unused), `dotenv` `17.2.3` (installed, unused), `tsx` `4.21.0` (installed, unused).
 - `/vite.config.ts`: React + Tailwind v4 plugin setup, HMR conditional on `DISABLE_HMR`, unbundled asset copy plugin.
 - `/tsconfig.json`: Strict `noEmit: true`, types `["vite/client", "google.maps"]`.
-- `/index.html`, `/metadata.json`, `/.env.example`: Bilingual entry (`lang="lo"`), Google Fonts (`Noto Sans Lao`, `Plus Jakarta Sans`, `JetBrains Mono`), `GEMINI_API_KEY` & `APP_URL` placeholders.
-- `/public/assets/aistudio/`: Attached specification markdown files and org-chart reference image.
+- `/index.html`, `/metadata.json`, `/.gitignore`, `/tsconfig.json`: Confirmed byte-for-byte identical to the uploaded project reference files (`public/assets/aistudio/*`). Bilingual entry (`lang="lo"`), Google Fonts (`Noto Sans Lao`, `Plus Jakarta Sans`, `JetBrains Mono`).
+- `/.env.example`: Updated with optional `VITE_GOOGLE_MAPS_API_KEY=""` (public browser key guidance: restrict by HTTP referrer in Google Cloud) alongside `GEMINI_API_KEY` and `APP_URL` placeholders.
+- `/package.json`: Added `"test": "tsx --test tests/*.test.ts"`. Preserved AI Studio server-capable packages (`express`, `dotenv`, `tsx`, `@google/genai`, `@types/express`) rather than downgrading to the prototype-only uploaded `package_fc9c4818.json` (`smart-hr-lao`, `0.1.0`, `react-is`).
+- `/public/assets/aistudio/`: Attached specification markdown files (`AI_STUDIO_SKILLS_GUIDE_a5378f27.md`, `GOOGLE_AI_STUDIO_PROMPT_a60eacbf.md`, `GOOGLE_ANTIGRAVITY_PROMPT_9b377a7e.md`, `MASTER_PROMPT_1e2dc982.md`, `README_79ec499a.md`), config reference copies, and org-chart image.
 
 ### Source Code Inventory (`src/`)
 - **Entry & Shell**:
@@ -43,7 +45,7 @@
 | Backend API | None (`express` & `tsx` installed but no `server.ts`) | `server.ts` (Express on port 3000 + `vite.middlewares` in dev), `/api/v1/*`, rate limiting, validation, redacted audit logs |
 | Database / Persistence | In-memory JS variables (`hr.ts`, `documents.ts`) + `localStorage` for quiz score | **Pending Choice**: PostgreSQL (Cloud SQL + Drizzle migrations) OR Firebase Firestore (`firestore.rules` + transactions) |
 | Authentication & RBAC | Client-side role dropdown (`setRole`) — **NO security boundary** | Server-verified auth session (Firebase Auth or session/JWT), deny-default middleware, field-level salary/PII redaction |
-| Testing | 4 inline payroll test functions in `src/engine/payroll.ts`; no test runner | `vitest` suite covering unit, API contract, RBAC cross-tenant/role denial, payroll golden tests, and CSV security |
+| Testing | Node 22 built-in test runner (`tests/phase0.test.ts`, 13/13 passing via `npm test`) | Expand with API contract, RBAC cross-tenant/role denial, migration, and concurrency integration tests |
 
 ### Dependency Map
 - **UI → Services**: `src/components/hr/*` → `src/services/hr.ts` → `src/engine/payroll.ts` & `src/services/documents.ts`.
@@ -78,18 +80,22 @@
 ---
 
 ## 5. Verification Evidence (Actual Executed Commands)
-- **`npm run lint` (`tsc --noEmit`)** — Executed 2026-12-17: **PASSED** (exit code `0`, 0 errors).
-- **`npm run build` (`vite build`)** — Executed 2026-12-17: **PASSED** (exit code `0`, applet compiled).
-- **Automated Unit/Integration Test Suite (`vitest`)** — **NOT RUN / NOT INSTALLED YET** (4 deterministic cases exist in `runPayrollEngineTests()` inside `src/engine/payroll.ts`, invoked in UI only).
+- **`npm test` (`tsx --test tests/*.test.ts`)** — Executed 2026-12-18 (Node `v22.24.0`): **PASSED** (`exit code 0`, `13 tests`, `4 suites`, `13 pass`, `0 fail`, `~1.4s`).
+  - Payroll engine: `isTestOnly` flag, 4 built-in cases, deterministic output & `gross - deductions = net`, zero-salary / missing-bank edge case.
+  - Security & CSV: formula-prefix neutralization (`=`, `+`, `-`, `@`, `\t`, `\r`), negative numeric preservation, RFC-4180 quoting + UTF-8 BOM, National ID masking.
+  - Localization & Calendar: full `lo`/`en` dictionary key parity, CE/BE (`ພ.ສ`) conversion, Kip formatting, fixed/lunar Lao holidays & weekend detection.
+  - Organization & Geo-fence: `VTE_HQ` (`150 m`) / `HONGSA_FAB` (`200 m`) Haversine distances, cycle-free org chart with zero salary/bank fields exposed.
+- **`npm run lint` (`tsc --noEmit`)** — Executed 2026-12-18: **PASSED** (exit code `0`, 0 errors).
+- **`npm run build` (`vite build`)** — Executed 2026-12-18: **PASSED** (exit code `0`, applet compiled).
 
 ---
 
 ## 6. Open Blockers & Phase 0 → Phase 1 Next Plan
 - **Open Blockers**:
-  - No database provisioned yet (awaiting selection between PostgreSQL/Cloud SQL vs. Firestore).
+  - No database provisioned yet (awaiting selection between **Cloud SQL PostgreSQL + Drizzle ORM** vs. **Firebase Firestore + Firebase Auth**).
   - No Express API server (`server.ts`) or server-verified authentication yet (role switcher is demo-only).
-  - No automated test runner configured in `package.json`.
+  - Statutory Lao NSSF/PIT rates require local finance/legal verification before removing `isTestOnly`.
 - **Next-Phase Plan**:
-  1. Confirm persistence provider (Cloud SQL PostgreSQL or Firebase Firestore) + add `vitest` test script.
-  2. Scaffold Phase 0 backend (`server.ts`, `/api/v1/health`, authenticated session & deny-default RBAC middleware, initial DB schema/migrations or rules, and RBAC negative tests).
+  1. Confirm persistence provider (**Cloud SQL PostgreSQL** or **Firebase Firestore**).
+  2. Scaffold Phase 0 backend (`server.ts`, `/api/v1/health`, authenticated session & deny-default RBAC middleware, initial DB schema/migrations or security rules, and server-side RBAC negative tests).
   3. Proceed to Phase 1 persistent Organization & Employee Foundation without breaking existing UI modules.

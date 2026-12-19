@@ -2,7 +2,7 @@ Phase,Skill,Function,Status,Implementation_Type,Primary_Files,Gaps_To_Done
 Phase 0,architecture,Inspect repo and modular structure,DONE,Documentation & Frontend Modules,docs/IMPLEMENTATION_STATUS.md;src/App.tsx;src/services/hr.ts,Add Express server.ts and /api/v1 boundary
 Phase 0,architecture,Configure environments and database migrations,BLOCKED,Env template only,.env.example;package.json,Select PostgreSQL (Cloud SQL) or Firestore; add migrations/rules
 Phase 0,identity-access,Sign in / session / scoped RBAC enforcement,PARTIAL,UI demo role switcher only,src/App.tsx;src/components/common/StateViews.tsx,Implement real auth provider + server-side deny-default RBAC
-Phase 0,security-privacy,Audit logging and PII/GPS safeguards,PARTIAL,Client demo audit log + ID masking,src/services/hr.ts;src/utils/format.ts,Server-side redacted audit events; CSV formula escaping; GPS punch-only collection
+Phase 0,security-privacy,Audit logging and PII/GPS safeguards,PARTIAL,ID masking + CSV formula neutralization tested,src/services/hr.ts;src/utils/format.ts;tests/phase0.test.ts,Server-side redacted audit events; GPS punch-only collection
 Phase 0,ui-ux,Bilingual blue-white responsive shell and accessibility,DONE,Working UI Shell,src/App.tsx;src/index.css;src/components/common/StateViews.tsx,Run automated 360px mobile & keyboard accessibility checks
 Phase 0,settings-localization,Lao/English UI + BE/CE dates + LAK formatting,DONE,Working Localization,src/i18n/dictionary.ts;src/utils/format.ts,Make timezone/currency tenant-configurable in DB settings
 Phase 1,organization,Org chart units branches and reporting lines,PARTIAL,In-memory prototype UI,src/services/hr.ts;src/components/hr/OrgChartScreen.tsx,Persist org units in DB; add cycle validation & effective dating on server
@@ -21,9 +21,9 @@ Phase 3,payslips-payments,Employee payslip view and bank export preview,PARTIAL,
 Phase 4,employee-self-service,Employee Home Attendance Leave Payslip Requests,PARTIAL,Working responsive UI (in-memory),src/components/hr/EmployeeHomeScreen.tsx,Connect all actions to authenticated self-service APIs
 Phase 4,manager-portal,Team view team calendar and scoped approvals,PARTIAL,Working UI (client role filter),src/components/hr/TeamLeaveCalendarScreen.tsx;src/components/hr/RoleDashboardScreen.tsx,Enforce server-side reporting-line scope and salary exclusion
 Phase 4,analytics-dashboard,Role dashboards & department leave utilization charts,PARTIAL,Working Recharts + tables (in-memory),src/components/hr/RoleDashboardScreen.tsx;src/components/hr/ReportsScreen.tsx,Compute aggregates from persisted canonical DB records
-Phase 4,reports-export,HR & Payroll report catalog CSV & print preview,PARTIAL,Client CSV & print preview,src/components/hr/ReportsScreen.tsx;src/utils/format.ts,Add CSV formula injection protection & server-scoped async exports
+Phase 4,reports-export,HR & Payroll report catalog CSV & print preview,PARTIAL,Client CSV (formula-escaped) & print preview,src/components/hr/ReportsScreen.tsx;src/utils/format.ts;tests/phase0.test.ts,Add server-scoped async exports & expiring links
 Phase 4,notifications,In-app notifications outbox and email adapter,NOT STARTED,Not implemented,—,Build transactional outbox notifications and delivery preferences
 Phase 5,performance-kpi,Goals KPI review cycles and weighted scoring,NOT STARTED,Not implemented,—,Optional Phase 5 extension
 Phase 5,recruitment,Vacancies candidate pipeline and hire handoff,NOT STARTED,Not implemented,—,Optional Phase 5 extension
-Phase 6,quality-testing,Automated unit API RBAC and payroll regression tests,PARTIAL,4 inline payroll assertions in UI,src/engine/payroll.ts,Install vitest and write automated CI test suite
+Phase 6,quality-testing,Automated unit API RBAC and payroll regression tests,PARTIAL,13/13 Node test runner checks passing (npm test),tests/phase0.test.ts;src/engine/payroll.ts;package.json,Add backend API RBAC migration & concurrency tests once DB selected
 Phase 6,operations-deployment,CI/CD backups rollback and health checks,NOT STARTED,Not implemented,—,Add /api/v1/health deployment runbook and backup verification

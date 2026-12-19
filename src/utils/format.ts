@@ -181,17 +181,42 @@ export function daysUntil(isoDate: string, referenceDate = '2026-12-16'): number
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }
 
-export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>): void {
-  const escapeCell = (cell: string | number) => {
-    const str = String(cell ?? '');
-    if (/[",\n]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
-  const csvContent =
+const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
+
+/**
+ * Neutralize spreadsheet formula injection for string cells while keeping
+ * finite numeric values (such as negative reversal amounts) intact.
+ */
+export function formatCsvCell(cell: string | number | null | undefined): string {
+  if (typeof cell === 'number') {
+    return Number.isFinite(cell) ? String(cell) : '';
+  }
+  const raw = String(cell ?? '');
+  const safe = CSV_FORMULA_PREFIX.test(raw) ? `'${raw}` : raw;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+export function buildCsvContent(
+  headers: string[],
+  rows: Array<Array<string | number | null | undefined>>
+): string {
+  return (
     '\uFEFF' +
-    [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))].join('\n');
+    [headers.map(formatCsvCell).join(','), ...rows.map((r) => r.map(formatCsvCell).join(','))].join(
+      '\n'
+    )
+  );
+}
+
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number>>
+): void {
+  const csvContent = buildCsvContent(headers, rows);
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -202,3 +227,4 @@ export function downloadCsv(filename: string, headers: string[], rows: Array<Arr
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
